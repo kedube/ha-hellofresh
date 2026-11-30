@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@mdi/js": "^7.4.47",
-    "puppeteer-core": "25.18.1"
+    "puppeteer-core": "25.19.0"
   },
   "devDependencies": {
     "eslint": "10.15.0"
