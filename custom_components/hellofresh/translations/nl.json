@@ -512,6 +512,10 @@
         "market_quantities": {
           "name": "Markt-aantallen",
           "description": "Optionele koppeling van Markt-product-ID, SKU of index aan aantal, opgeslagen in dezelfde winkelwagenupdate als de maaltijden (0 of weggelaten verwijdert een product). Laat dit weg om de huidige Markt-producten van de week te behouden."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Bij welk abonnement de week hoort als het account er meerdere heeft. Standaard het hoofdabonnement."
         }
       }
     },
@@ -530,6 +534,10 @@
         "quantities": {
           "name": "Aantallen",
           "description": "Koppeling van Markt-product-ID aan aantal. Een aantal van 0 verwijdert het product."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Bij welk abonnement de week hoort als het account er meerdere heeft. Standaard het hoofdabonnement."
         }
       }
     },
@@ -544,6 +552,10 @@
         "week_id": {
           "name": "Week-ID",
           "description": "De identificatie van de HelloFresh-bezorgweek."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Bij welk abonnement de week hoort als het account er meerdere heeft. Standaard het hoofdabonnement."
         }
       }
     },
@@ -558,6 +570,10 @@
         "week_id": {
           "name": "Week-ID",
           "description": "De identificatie van de HelloFresh-bezorgweek."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Bij welk abonnement de week hoort als het account er meerdere heeft. Standaard het hoofdabonnement."
         }
       }
     },
@@ -576,6 +592,10 @@
         "delivery_option": {
           "name": "Bezorgoptie",
           "description": "De identificatie van de bezorgoptie voor die week, zoals teruggegeven door \"Bezorgopties ophalen\"."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Bij welk abonnement de week hoort als het account er meerdere heeft. Standaard het hoofdabonnement."
         }
       }
     },
@@ -594,6 +614,10 @@
         "servings": {
           "name": "Personen",
           "description": "Voor hoeveel personen de box van die week na de wijziging is."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Bij welk abonnement de week hoort als het account er meerdere heeft. Standaard het hoofdabonnement."
         }
       }
     },
@@ -716,6 +740,10 @@
         "quantities": {
           "name": "Aantallen",
           "description": "Optionele koppeling van recept-ID aan aantal porties (positief geheel getal)."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Bij welk abonnement de week hoort als het account er meerdere heeft. Standaard het hoofdabonnement."
         }
       }
     },
@@ -1424,8 +1452,8 @@
         "save_failed": "Je box kon niet worden opgeslagen: {error}",
         "saved": "Je box is opgeslagen.",
         "unsaved_changes": "Niet-opgeslagen wijzigingen",
-        "downsized_title": "HelloFresh heeft deze box verkleind zodat hij bij je abonnement past.",
-        "downsized_body": "Er zijn minder artikelen opgeslagen dan je koos — bekijk de opgeslagen box hieronder.",
+        "downsized_title": "Kleinere box deze week.",
+        "downsized_body": "Je hebt minder maaltijden gekozen dan in je abonnement zitten, dus HelloFresh heeft de box van deze week kleiner gemaakt.",
         "kind_label": "Maaltijden of extra's",
         "meals": "Maaltijden",
         "extras": "Extra producten",

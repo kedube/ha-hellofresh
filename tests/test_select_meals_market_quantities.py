@@ -271,9 +271,14 @@ class _Services:
         self.schemas[service] = schema
 
 
-def _service_hass(calls: list, *, downgraded: bool = False):
-    async def async_select_meals(week_id, recipe_ids, quantities=None, market_quantities=None):
+def _service_hass(calls: list, *, downgraded: bool = False, subscriptions: list | None = None):
+    subscriptions = [] if subscriptions is None else subscriptions
+
+    async def async_select_meals(
+        week_id, recipe_ids, quantities=None, market_quantities=None, *, subscription_id=None
+    ):
         calls.append((week_id, recipe_ids, quantities, market_quantities))
+        subscriptions.append(subscription_id)
         return downgraded
 
     async def async_request_refresh():

@@ -512,6 +512,10 @@
         "market_quantities": {
           "name": "Antall tilleggsprodukter",
           "description": "Valgfri kobling mellom tilleggsproduktets ID, SKU eller indeks og antall, lagret i samme handlekurvoppdatering som rettene (0 eller utelatt fjerner et produkt). Utelat den for å beholde ukens nåværende tillegg."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Hvilket abonnement uken hører til når kontoen har flere. Standard er hovedabonnementet."
         }
       }
     },
@@ -530,6 +534,10 @@
         "quantities": {
           "name": "Antall",
           "description": "Kobling mellom tilleggsprodukt-ID og antall. Antallet 0 fjerner produktet."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Hvilket abonnement uken hører til når kontoen har flere. Standard er hovedabonnementet."
         }
       }
     },
@@ -544,6 +552,10 @@
         "week_id": {
           "name": "Uke-ID",
           "description": "Identifikatoren for HelloFresh-leveringsuken."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Hvilket abonnement uken hører til når kontoen har flere. Standard er hovedabonnementet."
         }
       }
     },
@@ -558,6 +570,10 @@
         "week_id": {
           "name": "Uke-ID",
           "description": "Identifikatoren for HelloFresh-leveringsuken."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Hvilket abonnement uken hører til når kontoen har flere. Standard er hovedabonnementet."
         }
       }
     },
@@ -576,6 +592,10 @@
         "delivery_option": {
           "name": "Leveringsalternativ",
           "description": "Identifikatoren for ukens leveringsalternativ, slik det returneres av \"Hent leveringsalternativer\"."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Hvilket abonnement uken hører til når kontoen har flere. Standard er hovedabonnementet."
         }
       }
     },
@@ -594,6 +614,10 @@
         "servings": {
           "name": "Personer",
           "description": "Hvor mange personer ukens matkasse er for etter endringen."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Hvilket abonnement uken hører til når kontoen har flere. Standard er hovedabonnementet."
         }
       }
     },
@@ -716,6 +740,10 @@
         "quantities": {
           "name": "Antall",
           "description": "Valgfri kobling mellom oppskrifts-ID og antall porsjoner (positivt heltall)."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Hvilket abonnement uken hører til når kontoen har flere. Standard er hovedabonnementet."
         }
       }
     },
@@ -1424,8 +1452,8 @@
         "save_failed": "Kunne ikke lagre kassen: {error}",
         "saved": "Kassen er lagret.",
         "unsaved_changes": "Endringer som ikke er lagret",
-        "downsized_title": "HelloFresh reduserte denne kassen for å passe til abonnementet ditt.",
-        "downsized_body": "Færre varer enn du valgte, ble lagret — sjekk den lagrede kassen nedenfor.",
+        "downsized_title": "Mindre kasse denne uken.",
+        "downsized_body": "Du har valgt færre retter enn abonnementet ditt har, så HelloFresh har gjort ukens kasse tilsvarende mindre.",
         "kind_label": "Retter eller ekstra",
         "meals": "Retter",
         "extras": "Tillegg",

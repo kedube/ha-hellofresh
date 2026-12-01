@@ -13,7 +13,14 @@ from typing import Any
 from .client_core import _LOGGER, _ClientCore
 from .const import api_country_code, api_locale
 from .models import HelloFreshAccountData, HelloFreshOrder, HelloFreshSubscription
-from .parsers import coerce_float, coerce_int, local_today, parse_date, parse_datetime
+from .parsers import (
+    coerce_float,
+    coerce_int,
+    local_date,
+    local_today,
+    parse_date,
+    parse_datetime,
+)
 
 # The spending view reuses the orders ledger the last poll read when it is this fresh.
 _LEDGER_TTL = 3600.0
@@ -343,7 +350,9 @@ class BillingClientMixin(_ClientCore):
             # delivery date, so an upcoming box can already be a real, recent charge. Filtering
             # on delivery_date (the previous behaviour) skipped that charge and reported the
             # PRIOR box instead, leaving the date ~a week behind the customer's last charge.
-            if created_at.date() <= today:
+            # createdAt carries HelloFresh's own offset (-0700), so its day is read where the
+            # household is, as `today` is: near midnight the two days differ.
+            if local_date(created_at) <= today:
                 latest_existing = latest_by_subscription.get(subscription_id)
                 if latest_existing is None or created_at > latest_existing:
                     latest_by_subscription[subscription_id] = created_at
@@ -404,7 +413,7 @@ class BillingClientMixin(_ClientCore):
         for subscription in subscriptions:
             latest = latest_by_subscription.get(subscription.subscription_id)
             if latest is not None:
-                subscription.recent_payment_date = latest.date()
+                subscription.recent_payment_date = local_date(latest)
             future = future_by_subscription.get(subscription.subscription_id)
             if future is not None:
                 subscription.next_payment_date = future[0]
@@ -600,7 +609,7 @@ class BillingClientMixin(_ClientCore):
             return
 
         created_dates = [
-            created_at.date()
+            local_date(created_at)
             for item in payload
             if isinstance(item, dict)
             and str(item.get("transactionType") or "").upper() == "DEBIT"

@@ -1046,15 +1046,17 @@ def _switch(data: HelloFreshAccountData) -> HelloFreshSwitch:
         config_entry=SimpleNamespace(
             entry_id="entry-1", title="HelloFresh", async_start_reauth=mock.Mock()
         ),
-        client=SimpleNamespace(skipped=[], unskipped=[]),
+        client=SimpleNamespace(skipped=[], unskipped=[], subscriptions=[]),
         last_update_success=True,
     )
 
-    async def _skip(week_id: str) -> None:
+    async def _skip(week_id: str, *, subscription_id: str | None = None) -> None:
         coordinator.client.skipped.append(week_id)
+        coordinator.client.subscriptions.append(subscription_id)
 
-    async def _unskip(week_id: str) -> None:
+    async def _unskip(week_id: str, *, subscription_id: str | None = None) -> None:
         coordinator.client.unskipped.append(week_id)
+        coordinator.client.subscriptions.append(subscription_id)
 
     async def _refresh() -> None:
         coordinator.refreshed = True
@@ -1100,6 +1102,8 @@ def test_skip_switch_turn_on_skips_the_modifiable_week() -> None:
         _run(switch.async_turn_on())
     assert switch.coordinator.client.skipped == ["2026-W26"]
     assert switch.coordinator.client.unskipped == []
+    # Whose week it is goes with it, so a second subscription's box is never the one changed.
+    assert switch.coordinator.client.subscriptions == ["sub-1"]
     assert clear.call_count == 1
 
 
@@ -1110,6 +1114,7 @@ def test_skip_switch_turn_off_restores_the_modifiable_week() -> None:
         _run(switch.async_turn_off())
     assert switch.coordinator.client.unskipped == ["2026-W26"]
     assert switch.coordinator.client.skipped == []
+    assert switch.coordinator.client.subscriptions == ["sub-1"]
     assert clear.call_count == 1
 
 
@@ -1123,7 +1128,7 @@ def test_skip_switch_noop_when_already_in_target_state() -> None:
 def _failing_switch(error: Exception) -> HelloFreshSwitch:
     switch = _switch(_modifiable_week_data(skipped=False))
 
-    async def _skip(_week_id: str) -> None:
+    async def _skip(_week_id: str, *, subscription_id: str | None = None) -> None:
         raise error
 
     switch.coordinator.client.async_skip_week = _skip

@@ -155,6 +155,23 @@ await check("below-minimum box can't be saved", async () => {
   await page.close();
 });
 
+await check("one meal at 2 is the smallest box: it fills two of the box's meals and saves", async () => {
+  const page = await open({ view: "menu" });
+  for (let i = 0; i < 2; i += 1) await click(page, '.hf-tile.selected [data-action="qty"][data-delta="-1"]');
+  await click(page, '.hf-tile.selected [data-action="qty"][data-delta="1"]');
+  const disabled = await page.evaluate(() => window.__card.shadowRoot.querySelector('[data-action="box-save"]').disabled);
+  const bar = await text(page, ".js-boxbar");
+  assert(!disabled && /2 of 3 meals/.test(bar) && !/at least/.test(bar), `disabled=${disabled} bar=${bar}`);
+  await click(page, '[data-action="box-save"]', 1500);
+  const saves = await calls(page, "hellofresh.select_meals");
+  assert(saves.length === 1, `select_meals calls: ${saves.length}`);
+  const data = saves[0].data;
+  assert(data.recipe_ids.length === 1 && data.quantities[data.recipe_ids[0]] === 2, JSON.stringify(data));
+  // Whose week it is goes with the write: with two subscriptions, the other box is never changed.
+  assert(data.subscription_id === "sub-1", JSON.stringify(data));
+  await page.close();
+});
+
 await check("pending edits survive switching tabs and weeks", async () => {
   const page = await open({ view: "menu" });
   await click(page, '.hf-tile:not(.selected) [data-action="add"]');

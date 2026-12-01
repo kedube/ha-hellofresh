@@ -898,6 +898,7 @@ async def _preview_meal_price(
         call.data[ATTR_WEEK_ID],
         list(call.data[ATTR_RECIPE_IDS]),
         dict(call.data.get(ATTR_QUANTITIES) or {}),
+        subscription_id=call.data.get(ATTR_SUBSCRIPTION_ID),
     )
 
 
@@ -908,10 +909,11 @@ async def _async_select(
 ) -> HandlerResponse:
     """Run a meal or Market selection write and report a seamless downgrade.
 
-    Returns ``{"downgraded": bool}`` — ``True`` when HelloFresh accepted the write but
-    shrank the box to fit. A card reads this via ``return_response=true`` to show an inline
-    notice where the edit happened. No persistent notification is raised: the smaller box
-    follows from the user's own edit, not from a fault they need to act on.
+    Returns ``{"downgraded": bool}``: ``True`` when HelloFresh saved the week as a smaller
+    box than the plan's, as when 2 meals are picked on a 3-meal plan. A card reads this via
+    ``return_response=true`` to show an inline notice where the edit happened. No persistent
+    notification is raised: the smaller box follows from the user's own edit, not from a
+    fault they need to act on.
     """
     return {"downgraded": bool(await _async_write(coordinator, call, action))}
 
@@ -931,7 +933,13 @@ async def _select_meals(
     return await _async_select(
         coordinator,
         call,
-        coordinator.client.async_select_meals(week_id, recipe_ids, quantities, market_quantities),
+        coordinator.client.async_select_meals(
+            week_id,
+            recipe_ids,
+            quantities,
+            market_quantities,
+            subscription_id=call.data.get(ATTR_SUBSCRIPTION_ID),
+        ),
     )
 
 
@@ -947,21 +955,31 @@ async def _select_market_items(
     return await _async_select(
         coordinator,
         call,
-        coordinator.client.async_select_market_items(week_id, quantities),
+        coordinator.client.async_select_market_items(
+            week_id, quantities, subscription_id=call.data.get(ATTR_SUBSCRIPTION_ID)
+        ),
     )
 
 
 async def _skip_week(coordinator: HelloFreshDataUpdateCoordinator, call: ServiceCall) -> None:
     """Skip a delivery week."""
     await _async_write(
-        coordinator, call, coordinator.client.async_skip_week(call.data[ATTR_WEEK_ID])
+        coordinator,
+        call,
+        coordinator.client.async_skip_week(
+            call.data[ATTR_WEEK_ID], subscription_id=call.data.get(ATTR_SUBSCRIPTION_ID)
+        ),
     )
 
 
 async def _unskip_week(coordinator: HelloFreshDataUpdateCoordinator, call: ServiceCall) -> None:
     """Restore a skipped delivery week."""
     await _async_write(
-        coordinator, call, coordinator.client.async_unskip_week(call.data[ATTR_WEEK_ID])
+        coordinator,
+        call,
+        coordinator.client.async_unskip_week(
+            call.data[ATTR_WEEK_ID], subscription_id=call.data.get(ATTR_SUBSCRIPTION_ID)
+        ),
     )
 
 
@@ -971,7 +989,9 @@ async def _reschedule_week(coordinator: HelloFreshDataUpdateCoordinator, call: S
         coordinator,
         call,
         coordinator.client.async_change_one_off_delivery(
-            call.data[ATTR_WEEK_ID], call.data[ATTR_DELIVERY_OPTION]
+            call.data[ATTR_WEEK_ID],
+            call.data[ATTR_DELIVERY_OPTION],
+            subscription_id=call.data.get(ATTR_SUBSCRIPTION_ID),
         ),
     )
 
@@ -986,7 +1006,9 @@ async def _change_week_servings(
     """
     result = dict(
         await coordinator.client.async_change_week_servings(
-            call.data[ATTR_WEEK_ID], call.data[ATTR_SERVINGS]
+            call.data[ATTR_WEEK_ID],
+            call.data[ATTR_SERVINGS],
+            subscription_id=call.data.get(ATTR_SUBSCRIPTION_ID),
         )
     )
     if result.pop("changed", True):
@@ -1044,6 +1066,9 @@ async def _change_delivery_weekday(
 _SERVING_COUNTS = {str: vol.All(vol.Coerce(int), vol.Range(min=1))}
 # Market quantities may be 0, which removes the item.
 _MARKET_COUNTS = {str: vol.All(vol.Coerce(int), vol.Range(min=0))}
+# One week. Two subscriptions share ISO week ids, so a week service also takes whose week it
+# is; without it the week is the primary subscription's.
+_WEEK_SCHEMA = {vol.Required(ATTR_WEEK_ID): str, vol.Optional(ATTR_SUBSCRIPTION_ID): str}
 
 SERVICES: tuple[ServiceSpec, ...] = (
     ServiceSpec(SERVICE_REFRESH_DATA, _refresh_data),
@@ -1102,6 +1127,7 @@ SERVICES: tuple[ServiceSpec, ...] = (
             # Optional Market add-ons written in the SAME cart update, with
             # select_market_items' shape ({item id/sku/index: quantity}, 0 removes).
             vol.Optional(ATTR_MARKET_QUANTITIES): _MARKET_COUNTS,
+            vol.Optional(ATTR_SUBSCRIPTION_ID): str,
         },
         SupportsResponse.OPTIONAL,
     ),
@@ -1113,15 +1139,16 @@ SERVICES: tuple[ServiceSpec, ...] = (
             # Map of market item id/sku/index -> quantity (>=1). Items omitted (or set to 0)
             # are removed from the week's extras.
             vol.Required(ATTR_QUANTITIES): _MARKET_COUNTS,
+            vol.Optional(ATTR_SUBSCRIPTION_ID): str,
         },
         SupportsResponse.OPTIONAL,
     ),
-    ServiceSpec(SERVICE_SKIP_WEEK, _skip_week, {vol.Required(ATTR_WEEK_ID): str}),
-    ServiceSpec(SERVICE_UNSKIP_WEEK, _unskip_week, {vol.Required(ATTR_WEEK_ID): str}),
+    ServiceSpec(SERVICE_SKIP_WEEK, _skip_week, _WEEK_SCHEMA),
+    ServiceSpec(SERVICE_UNSKIP_WEEK, _unskip_week, _WEEK_SCHEMA),
     ServiceSpec(
         SERVICE_RESCHEDULE_WEEK,
         _reschedule_week,
-        {vol.Required(ATTR_WEEK_ID): str, vol.Required(ATTR_DELIVERY_OPTION): str},
+        {**_WEEK_SCHEMA, vol.Required(ATTR_DELIVERY_OPTION): str},
     ),
     ServiceSpec(
         SERVICE_CHANGE_WEEK_SERVINGS,
@@ -1131,6 +1158,7 @@ SERVICES: tuple[ServiceSpec, ...] = (
             # The number of people; which ones a box comes in is checked against the plan's
             # box sizes before anything is written.
             vol.Required(ATTR_SERVINGS): vol.All(vol.Coerce(int), vol.Range(min=1, max=12)),
+            vol.Optional(ATTR_SUBSCRIPTION_ID): str,
         },
         SupportsResponse.OPTIONAL,
     ),
@@ -1216,6 +1244,7 @@ SERVICES: tuple[ServiceSpec, ...] = (
             vol.Required(ATTR_WEEK_ID): str,
             vol.Required(ATTR_RECIPE_IDS): vol.All([str], vol.Length(min=1)),
             vol.Optional(ATTR_QUANTITIES): _SERVING_COUNTS,
+            vol.Optional(ATTR_SUBSCRIPTION_ID): str,
         },
         SupportsResponse.ONLY,
     ),

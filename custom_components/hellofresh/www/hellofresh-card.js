@@ -461,8 +461,12 @@ class HelloFreshCard extends HTMLElement {
     return this._planOptions;
   }
 
-  weekById(weekId) {
-    return (this._weeks || []).find((w) => w.week_id === weekId) || null;
+  // The week with this id: given `subscriptionId`, that subscription's (two subscriptions share
+  // ISO week ids), else the first listed.
+  weekById(weekId, subscriptionId) {
+    const ref = { week_id: weekId, subscription_id: subscriptionId };
+    const match = subscriptionId == null ? (w) => w.week_id === weekId : (w) => L.sameWeek(w, ref);
+    return (this._weeks || []).find(match) || null;
   }
 
   selectedWeek() {
@@ -653,13 +657,15 @@ class HelloFreshCard extends HTMLElement {
       let response = await this._load(only ? `week:${only}` : "weeks", fresh, () =>
         this.call("get_weeks", only ? { week_id: only } : undefined)
       );
-      const week = only ? (response.weeks || []).find((w) => w && w.week_id === only) : null;
-      if (only && !week && gen === this._dataGen) {
+      // Every week with the id: two subscriptions share ISO week ids, and each is merged over
+      // its own entry.
+      const reread = only ? (response.weeks || []).filter((w) => w && w.week_id === only) : [];
+      if (only && !reread.length && gen === this._dataGen) {
         // The week is no longer on the account; only the whole list says what is.
         response = await this._load("weeks", true, () => this.call("get_weeks"));
       }
       if (gen !== this._dataGen) return false;
-      this._rawWeeks = week ? L.mergeWeek(this._rawWeeks, week) : response.weeks || [];
+      this._rawWeeks = reread.length ? reread.reduce((list, w) => L.mergeWeek(list, w), this._rawWeeks) : response.weeks || [];
       this._weeks = L.browsableWeeks(this._rawWeeks);
       this._account = response.account || null;
       this._error = null;
@@ -1093,7 +1099,7 @@ class HelloFreshCard extends HTMLElement {
     this.renderView();
     let failed = null;
     try {
-      await this.callAction(service, { week_id: week.week_id });
+      await this.callAction(service, L.weekRef(week));
     } catch (err) {
       failed = (err && err.message) || String(err);
     }
@@ -1106,7 +1112,7 @@ class HelloFreshCard extends HTMLElement {
     else {
       const weekId = week.week_id;
       this.toast(t(skip ? "skip.done" : "skip.restored"), false, {
-        undo: this.weekUndo(weekId, () => this._setSkipped(this.weekById(weekId) || week, !skip, { undoing: true })),
+        undo: this.weekUndo(weekId, () => this._setSkipped(this.weekById(weekId, week.subscription_id) || week, !skip, { undoing: true })),
       });
     }
   }
@@ -1197,7 +1203,7 @@ class HelloFreshCard extends HTMLElement {
     this.renderView();
     let failed = null;
     try {
-      await this.callAction("reschedule_week", { week_id: week.week_id, delivery_option: handle });
+      await this.callAction("reschedule_week", { ...L.weekRef(week), delivery_option: handle });
     } catch (err) {
       failed = (err && err.message) || String(err);
     }
@@ -1211,9 +1217,9 @@ class HelloFreshCard extends HTMLElement {
       const weekId = week.week_id;
       // HelloFresh offers a week's other days, so the old day is normally among the re-read
       // week's options rather than among those from before the move.
-      const target = L.deliveryOptionForDate(this.weekById(weekId), backDate) || back;
+      const target = L.deliveryOptionForDate(this.weekById(weekId, week.subscription_id), backDate) || back;
       const undo = target && target !== handle
-        ? this.weekUndo(weekId, () => this.reschedule(this.weekById(weekId) || week, target, { undoing: true }))
+        ? this.weekUndo(weekId, () => this.reschedule(this.weekById(weekId, week.subscription_id) || week, target, { undoing: true }))
         : null;
       this.toast(t("reschedule.done"), false, { undo });
     }

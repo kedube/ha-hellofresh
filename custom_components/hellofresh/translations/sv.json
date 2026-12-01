@@ -512,6 +512,10 @@
         "market_quantities": {
           "name": "Antal tilläggsprodukter",
           "description": "Valfri koppling mellan tilläggsproduktens ID, SKU eller index och antal, sparad i samma varukorgsuppdatering som rätterna (0 eller utelämnad tar bort en produkt). Utelämna den för att behålla veckans nuvarande tilläggsprodukter."
+        },
+        "subscription_id": {
+          "name": "Abonnemangs-ID",
+          "description": "Vilket abonnemang veckan hör till när kontot har flera. Standard är huvudabonnemanget."
         }
       }
     },
@@ -530,6 +534,10 @@
         "quantities": {
           "name": "Antal",
           "description": "Koppling mellan tilläggsproduktens ID och antal. Antalet 0 tar bort produkten."
+        },
+        "subscription_id": {
+          "name": "Abonnemangs-ID",
+          "description": "Vilket abonnemang veckan hör till när kontot har flera. Standard är huvudabonnemanget."
         }
       }
     },
@@ -544,6 +552,10 @@
         "week_id": {
           "name": "Vecko-ID",
           "description": "Identifieraren för HelloFresh-leveransveckan."
+        },
+        "subscription_id": {
+          "name": "Abonnemangs-ID",
+          "description": "Vilket abonnemang veckan hör till när kontot har flera. Standard är huvudabonnemanget."
         }
       }
     },
@@ -558,6 +570,10 @@
         "week_id": {
           "name": "Vecko-ID",
           "description": "Identifieraren för HelloFresh-leveransveckan."
+        },
+        "subscription_id": {
+          "name": "Abonnemangs-ID",
+          "description": "Vilket abonnemang veckan hör till när kontot har flera. Standard är huvudabonnemanget."
         }
       }
     },
@@ -576,6 +592,10 @@
         "delivery_option": {
           "name": "Leveransalternativ",
           "description": "Identifieraren för veckans leveransalternativ, som den returneras av \"Hämta leveransalternativ\"."
+        },
+        "subscription_id": {
+          "name": "Abonnemangs-ID",
+          "description": "Vilket abonnemang veckan hör till när kontot har flera. Standard är huvudabonnemanget."
         }
       }
     },
@@ -594,6 +614,10 @@
         "servings": {
           "name": "Personer",
           "description": "Hur många personer veckans matkasse är för efter ändringen."
+        },
+        "subscription_id": {
+          "name": "Abonnemangs-ID",
+          "description": "Vilket abonnemang veckan hör till när kontot har flera. Standard är huvudabonnemanget."
         }
       }
     },
@@ -716,6 +740,10 @@
         "quantities": {
           "name": "Antal",
           "description": "Valfri koppling mellan recept-ID och antal portioner (positivt heltal)."
+        },
+        "subscription_id": {
+          "name": "Abonnemangs-ID",
+          "description": "Vilket abonnemang veckan hör till när kontot har flera. Standard är huvudabonnemanget."
         }
       }
     },
@@ -1424,8 +1452,8 @@
         "save_failed": "Det gick inte att spara din matkasse: {error}",
         "saved": "Din matkasse är sparad.",
         "unsaved_changes": "Osparade ändringar",
-        "downsized_title": "HelloFresh har gjort matkassen mindre så att den passar ditt abonnemang.",
-        "downsized_body": "Färre varor än du valde sparades — kontrollera den sparade matkassen nedan.",
+        "downsized_title": "Mindre matkasse den här veckan.",
+        "downsized_body": "Du har valt färre rätter än ditt abonnemang har, så HelloFresh har gjort veckans matkasse mindre.",
         "kind_label": "Rätter eller extra",
         "meals": "Rätter",
         "extras": "Tillbehör",

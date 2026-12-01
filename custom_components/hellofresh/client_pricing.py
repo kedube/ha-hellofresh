@@ -21,6 +21,7 @@ from .const import api_country_code
 from .models import (
     HelloFreshAccountData,
     HelloFreshError,
+    HelloFreshInvalidRequestError,
     HelloFreshOrder,
     HelloFreshSubscription,
     HelloFreshWeek,
@@ -45,14 +46,17 @@ class PricingClientMixin(_ClientCore):
         week_id: str,
         recipe_ids: Sequence[str],
         quantities: dict[str, int] | None = None,
+        *,
+        subscription_id: str | None = None,
     ) -> dict[str, Any]:
         """Price a hypothetical meal selection without saving it.
 
         Answers "what would this cost?" for a set of recipes the customer has not committed to,
         so a planner UI can show the running total (and which meals carry a premium surcharge)
-        while they pick. Read-only: nothing is written to the account.
+        while they pick. Read-only: nothing is written to the account. ``subscription_id``
+        names whose week it is when two subscriptions share the week id.
         """
-        week = self._get_known_week_or_raise(week_id)
+        week = self._get_known_week_or_raise(week_id, subscription_id)
         subscription = await self._async_get_subscription_for_week(week)
         if subscription is None:
             raise HelloFreshError(f"No HelloFresh subscription found for week {week_id}")
@@ -74,12 +78,12 @@ class PricingClientMixin(_ClientCore):
                 requested = (recipe.selected_quantity or 1) if recipe.is_selected else 1
             course_quantities[recipe.course_index] = max(1, int(requested))
         if unknown:
-            raise HelloFreshError(
+            raise HelloFreshInvalidRequestError(
                 f"Unknown recipes for week {week_id} (or missing a course index): "
                 f"{', '.join(sorted(unknown))}"
             )
         if not course_quantities:
-            raise HelloFreshError("No recipes were provided to price")
+            raise HelloFreshInvalidRequestError("No recipes were provided to price")
 
         payload = await self._async_get_cart_price_for_week(
             subscription, week, course_quantities=course_quantities

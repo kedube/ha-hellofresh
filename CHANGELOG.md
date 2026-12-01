@@ -7,10 +7,48 @@ version heading and publishes it as the release's Highlights.
 
 ## Unreleased
 ### Your box and the card
-- **A downsized box no longer raises a Home Assistant notification.** When HelloFresh saves a
-  smaller box than you picked, the card still shows its notice on that week and
-  `select_meals` / `select_market_items` still return `{"downgraded": true}`, but no
-  persistent notification is created, since the change follows from your own edit.
+- **A smaller box no longer raises a Home Assistant notification.** When you pick fewer meals
+  than your plan has, say 2 on a 3-meal plan, HelloFresh saves that week as a smaller box with
+  every meal you picked. The card still shows a notice on that week, now saying just that rather
+  than that fewer items were saved than you picked, and `select_meals` / `select_market_items`
+  still return `{"downgraded": true}`. No persistent notification is created and nothing is
+  logged as a warning, since the change follows from your own edit.
+- **With two subscriptions, a change reaches the box you made it on.** Two subscriptions have a
+  box in the same week, under the same week id, and every change to a week went to the first
+  subscription's box: skipping the second subscription's box skipped the first one's delivery.
+  The card now says whose box it is, and `select_meals`, `select_market_items`,
+  `preview_meal_price`, `change_week_servings`, `skip_week`, `unskip_week` and
+  `reschedule_week` take an optional `subscription_id`.
+- **Changing the number of people back right away is saved.** HelloFresh's read can show the old
+  box for a moment after a change, so changing 2 people to 4 and straight back to 2 answered
+  "already 2" and left the box for 4. A meal change made in that moment put the old number of
+  people back too. The box just written now counts over a read that doesn't show it yet.
+- **One meal at 2 can be saved as a box.** A meal at 2 fills two of the box's meals, as
+  HelloFresh counts it, so one meal doubled is the smallest box. The card counted distinct meals
+  and refused to save or undo it; its "2 of 3 meals" line and resize notes now count the same
+  way.
+- **A Market save never drops a meal.** A chosen meal HelloFresh gave without its course index
+  was left out of a Market-only save, which removed it and made the box smaller. The save is
+  refused instead.
+- **Two Market add-ons without a recipe id stay apart.** Both took their group's code as their
+  id, so choosing the second ordered the first. One without a recipe id is now keyed by its own
+  index.
+
+### Your data
+- **A payment's date is the day where you are.** HelloFresh stamps a charge in its own time
+  zone, and its date was read there, so a charge near midnight could show on the neighbouring
+  day.
+- **A delivery seen while a change is saved still shows.** When the delivery-day check marked a
+  box delivered while a change was being saved, the last delivery and tracked box could stay as
+  they were until the next update.
+
+### Home Assistant
+- **The delivery events entity goes unavailable with the rest.** When updates failed, every
+  other entity became unavailable while it stayed available.
+- **A call that can't work as asked is reported as a mistake in the call.** An unknown week,
+  fewer than 2 meals, an unknown recipe or Market item, a quantity over an item's limit, a
+  missing delivery option or plan, an unknown subscription or a malformed menu filter is now a
+  validation error, as an unknown number of people already was, instead of a general error.
 
 ## 4.28 — 2026-11-22
 ### Sign-in and connection

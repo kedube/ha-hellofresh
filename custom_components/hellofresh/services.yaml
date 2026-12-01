@@ -120,8 +120,9 @@ select_meals:
   name: Select meals
   description: >-
     Submit meal selections for a delivery week. Optionally returns a response
-    ({"downgraded": bool}); downgraded is true when HelloFresh accepted the
-    write but silently shrank the box to fit (a seamless downgrade).
+    ({"downgraded": bool}); downgraded is true when HelloFresh saved the week as
+    a smaller box than the plan's, as when 2 meals are picked on a 3-meal plan
+    (a seamless downgrade).
   fields:
     config_entry_id:
       required: false
@@ -154,13 +155,17 @@ select_meals:
       example: '{ "m1": 2 }'
       selector:
         object:
+    subscription_id:
+      required: false
+      selector:
+        text:
 
 select_market_items:
   name: Select market items
   description: >-
     Set the HelloFresh Market add-on (extras) selection for a delivery week.
     Optionally returns a response ({"downgraded": bool}); downgraded is true
-    when HelloFresh accepted the write but silently shrank the box to fit.
+    when the week's box is smaller than the plan's.
   fields:
     config_entry_id:
       required: false
@@ -179,6 +184,10 @@ select_market_items:
       example: '{ "6a043d4f11906cfcd0513cee": 2 }'
       selector:
         object:
+    subscription_id:
+      required: false
+      selector:
+        text:
 
 skip_week:
   name: Skip week
@@ -193,6 +202,10 @@ skip_week:
       required: true
       selector:
         text:
+    subscription_id:
+      required: false
+      selector:
+        text:
 
 unskip_week:
   name: Unskip week
@@ -205,6 +218,10 @@ unskip_week:
           integration: hellofresh
     week_id:
       required: true
+      selector:
+        text:
+    subscription_id:
+      required: false
       selector:
         text:
 
@@ -225,6 +242,10 @@ reschedule_week:
         text:
     delivery_option:
       required: true
+      selector:
+        text:
+    subscription_id:
+      required: false
       selector:
         text:
 
@@ -256,6 +277,10 @@ change_week_servings:
           min: 1
           max: 12
           mode: box
+    subscription_id:
+      required: false
+      selector:
+        text:
 
 change_delivery_weekday:
   name: Change delivery weekday
@@ -528,6 +553,10 @@ preview_meal_price:
       example: '{"69e91aa2fe534c766c45a33a": 2}'
       selector:
         object:
+    subscription_id:
+      required: false
+      selector:
+        text:
 
 get_recipe_detail:
   name: Get recipe detail

@@ -10637,7 +10637,7 @@ def test_preview_meal_price_prices_hypothetical_selection() -> None:
             ],
         }
 
-    client._get_known_week_or_raise = lambda _week_id: week  # type: ignore[method-assign]
+    client._get_known_week_or_raise = lambda _week_id, _subscription_id=None: week  # type: ignore[method-assign]
     client._async_get_subscription_for_week = fake_get_subscription  # type: ignore[method-assign]
     client._async_get_cart_price_for_week = fake_price  # type: ignore[method-assign]
 
@@ -10671,7 +10671,7 @@ def test_preview_meal_price_rejects_unknown_recipes() -> None:
     async def fake_get_subscription(_week):
         return HelloFreshSubscription(subscription_id="sub-1", account_id="42", locale="en-US")
 
-    client._get_known_week_or_raise = lambda _week_id: week  # type: ignore[method-assign]
+    client._get_known_week_or_raise = lambda _week_id, _subscription_id=None: week  # type: ignore[method-assign]
     client._async_get_subscription_for_week = fake_get_subscription  # type: ignore[method-assign]
 
     loop = asyncio.new_event_loop()
@@ -11813,7 +11813,7 @@ def test_selecting_a_sold_out_meal_warns_but_still_submits(caplog) -> None:
             ),
         ],
     )
-    client._get_known_week_or_raise = lambda _week_id: week  # type: ignore[method-assign]
+    client._get_known_week_or_raise = lambda _week_id, _subscription_id=None: week  # type: ignore[method-assign]
 
     async def boom(*_args, **_kwargs):
         raise AssertionError("reached the write path, which is what we want to prove")
@@ -11844,7 +11844,7 @@ def test_selecting_available_meals_is_not_blocked_by_the_sold_out_check() -> Non
             HelloFreshRecipe(recipe_id="gone-1", name="Sold out", course_index=3, is_sold_out=True),
         ],
     )
-    client._get_known_week_or_raise = lambda _week_id: week  # type: ignore[method-assign]
+    client._get_known_week_or_raise = lambda _week_id, _subscription_id=None: week  # type: ignore[method-assign]
 
     async def boom(*_args, **_kwargs):
         raise AssertionError("reached the write path, which is what we want to prove")

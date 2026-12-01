@@ -7,6 +7,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 import re
+import time
 from typing import Any
 
 from aiohttp import ClientResponse
@@ -43,6 +44,8 @@ class CartClientMixin(_ClientCore):
         recipe_ids: list[str],
         quantities: dict[str, int] | None = None,
         market_quantities: dict[str, int] | None = None,
+        *,
+        subscription_id: str | None = None,
     ) -> bool:
         """Submit meal choices for a week.
 
@@ -61,18 +64,22 @@ class CartClientMixin(_ClientCore):
         is read again (one request) and the write is built from that. A change made in the app
         since the poll, or a write made just before this one, is therefore kept.
 
-        Returns ``True`` when HelloFresh applied a **seamless downgrade** — it accepted the
-        write but silently shrank the box to fit (the cart response's ``hasSeamlessDowngraded``
-        flag), so the saved selection is smaller than requested. Returns ``False`` otherwise.
+        ``subscription_id`` names whose week it is when two subscriptions share the week id;
+        without it the week is the primary subscription's.
+
+        Returns ``True`` when HelloFresh reports a **seamless downgrade** (the cart response's
+        ``hasSeamlessDowngraded`` flag): the week was saved as a smaller box than the plan's,
+        as when 2 meals are picked on a 3-meal plan. Every meal sent is saved. Returns
+        ``False`` otherwise.
         """
-        week = self._get_known_week_or_raise(week_id)
+        week = self._get_known_week_or_raise(week_id, subscription_id)
         deduplicated_recipe_ids = list(dict.fromkeys(recipe_ids))
         if not deduplicated_recipe_ids:
-            raise HelloFreshError("At least one recipe_id is required")
+            raise HelloFreshInvalidRequestError("At least one recipe_id is required")
         quantities = quantities or {}
         for recipe_id, quantity in quantities.items():
             if not isinstance(quantity, int) or quantity < 1:
-                raise HelloFreshError(
+                raise HelloFreshInvalidRequestError(
                     f"Quantity for recipe {recipe_id} must be a positive integer, got {quantity!r}"
                 )
         self._warn_about_sold_out_meals(week, deduplicated_recipe_ids)
@@ -90,7 +97,7 @@ class CartClientMixin(_ClientCore):
             # (``DefaultGetSelectedCoursesCountUseCase``, ``CourseBoxLimitRule``).
             total_meals = sum(meal["quantity"] for meal in meals)
             if total_meals < self.MIN_MEALS_PER_WEEK:
-                raise HelloFreshError(
+                raise HelloFreshInvalidRequestError(
                     f"Week {week_id} needs at least {self.MIN_MEALS_PER_WEEK} meals, "
                     f"got {total_meals}"
                 )
@@ -143,8 +150,9 @@ class CartClientMixin(_ClientCore):
         picks, and the PUT would save those over the real selection.
 
         HelloFresh's read can lag a box-size write (see ``_show_written_box``), so a box this
-        client wrote while the caller waited for the lock wins over a read that does not show
-        it yet. A failed read falls back to the snapshot as it is now.
+        client wrote wins over a read that does not show it yet: one written moments ago (see
+        ``_unseen_written_box``), and one written while the caller waited for the lock. A
+        failed read falls back to the snapshot as it is now.
         """
         key = (week.week_id, week.subscription_id)
         data = self._last_account_data
@@ -162,6 +170,9 @@ class CartClientMixin(_ClientCore):
         )
         if fresh is None:
             return shown
+        unseen = self._unseen_written_box(fresh, subscription)
+        if unseen is not None:
+            return self._week_with_box(fresh, unseen)
         before = self._week_box_handle(week, subscription)
         if (
             self._week_box_handle(shown, subscription) != before
@@ -198,6 +209,9 @@ class CartClientMixin(_ClientCore):
             extra_headers={"x-requested-by": "shopping-experience-web"},
         )
         _LOGGER.info("HelloFresh cart saved for week %s", week.week_id)
+        self._remember_written_box(
+            week, self._week_box_handle(week, subscription), cart_update["params"]["product-sku"]
+        )
         downgraded = await self._cart_response_downgraded(response, week.week_id)
         self._clear_price_cache()
         await self._async_refresh_week_after_write(subscription, week)
@@ -208,11 +222,11 @@ class CartClientMixin(_ClientCore):
         response: ClientResponse | AuthResponse,
         week_id: str,
     ) -> bool:
-        """Return True when a cart write response signals a seamless (silent) box downgrade.
+        """Return True when a cart write response signals a seamless box downgrade.
 
-        The ``PUT /gw/v1/carts/{week}`` response is ``{"hasSeamlessDowngraded": bool}``: when
-        ``true``, HelloFresh accepted the write but shrank the box to fit rather than rejecting
-        it, so the saved selection is smaller than requested. Best-effort — an unreadable or
+        The ``PUT /gw/v1/carts/{week}`` response is ``{"hasSeamlessDowngraded": bool}``. It is
+        ``true`` when the week was saved as a smaller box than the plan's, as when 2 meals are
+        picked on a 3-meal plan; the meals sent are all saved. Best-effort: an unreadable or
         unexpected body is treated as no downgrade rather than raising on a successful write.
         """
         json_method = getattr(response, "json", None)
@@ -226,17 +240,16 @@ class CartClientMixin(_ClientCore):
             return False
         downgraded = bool(isinstance(payload, dict) and payload.get("hasSeamlessDowngraded"))
         if downgraded:
-            _LOGGER.warning(
-                "HelloFresh seamlessly downgraded the box for week %s: the saved selection is "
-                "smaller than requested",
-                week_id,
-            )
+            # Debug only: picking fewer meals than the plan is an ordinary change, not a fault.
+            _LOGGER.debug("HelloFresh saved week %s as a smaller box than the plan", week_id)
         return downgraded
 
     async def async_select_market_items(
         self,
         week_id: str,
         quantities: dict[str, int],
+        *,
+        subscription_id: str | None = None,
     ) -> bool:
         """Set the week's HelloFresh Market add-on (extras) selection.
 
@@ -244,11 +257,13 @@ class CartClientMixin(_ClientCore):
         desired quantity; a quantity of 0 (or omitting an item) removes it. The meals in the
         box are kept. Writes the cart's ``extras`` array via PUT /gw/v1/carts/{week}, built
         like :meth:`async_select_meals` from the week as HelloFresh has it now.
+        ``subscription_id`` is as for :meth:`async_select_meals`.
 
         Returns ``True`` if the cart response signals a seamless box downgrade (see
-        :meth:`async_select_meals`); market writes preserve the meal count, so this is rare.
+        :meth:`async_select_meals`): the week's box, whose meals this write keeps, is smaller
+        than the plan's.
         """
-        week = self._get_known_week_or_raise(week_id)
+        week = self._get_known_week_or_raise(week_id, subscription_id)
         subscription = await self._async_get_subscription_for_week(week)
         async with self._week_lock(week):
             week = await self._async_week_now(subscription, week)
@@ -278,9 +293,9 @@ class CartClientMixin(_ClientCore):
         not cancel the recurring order.
         """
         # Item id first, then index; a SKU only when one item has it. Every add-on in a group
-        # carries the group's SKU, and one without a recipe id takes that SKU as its item id,
-        # so a single first-come map of all three handed a key to its sibling: the card's
-        # salmon ordered the trout listed before it.
+        # carries the group's SKU, so a single first-come map of all three handed a key to its
+        # sibling: the card's salmon ordered the trout listed before it. An add-on without a
+        # recipe id is keyed by its index (see the normalizer), which no sibling shares.
         by_id: dict[str, HelloFreshMarketItem] = {}
         by_index: dict[str, HelloFreshMarketItem] = {}
         by_sku: dict[str, list[HelloFreshMarketItem]] = {}
@@ -303,19 +318,21 @@ class CartClientMixin(_ClientCore):
             if item is None:
                 same_sku = by_sku.get(key, [])
                 if len(same_sku) > 1:
-                    raise HelloFreshError(
+                    raise HelloFreshInvalidRequestError(
                         f"Market SKU {key!r} names {len(same_sku)} items in week "
                         f"{week.week_id}; use an item id or index instead"
                     )
                 item = same_sku[0] if same_sku else None
             if item is None or item.index is None:
-                raise HelloFreshError(
+                raise HelloFreshInvalidRequestError(
                     f"Market item {raw_key!r} is not in week {week.week_id}'s catalog"
                 )
             if item.index in kept:
-                raise HelloFreshError(f"Market item {item.name!r} is given more than once")
+                raise HelloFreshInvalidRequestError(
+                    f"Market item {item.name!r} is given more than once"
+                )
             if item.max_quantity is not None and quantity > item.max_quantity:
-                raise HelloFreshError(
+                raise HelloFreshInvalidRequestError(
                     f"Market item {item.name!r} allows at most {item.max_quantity}, got {quantity}"
                 )
             resolved.append((item, quantity, item.preselected_quantity or 0))
@@ -505,16 +522,32 @@ class CartClientMixin(_ClientCore):
 
     @staticmethod
     def _build_cart_existing_meals(week: HelloFreshWeek) -> list[dict[str, int]]:
-        """Cart ``meals`` entries for the week's currently-selected recipes."""
+        """Cart ``meals`` entries for the week's currently-selected recipes.
+
+        The cart write replaces the whole selection, so a chosen meal left out of it would be
+        removed and the box sized down without it. A chosen meal HelloFresh gives without a
+        course index can't be sent back, so the write is refused instead.
+        """
         meals: list[dict[str, int]] = []
+        unindexed: list[str] = []
         for recipe in week.recipes:
-            if recipe.is_selected and recipe.course_index is not None:
-                meals.append(
-                    {
-                        "index": recipe.course_index,
-                        "quantity": CartClientMixin._existing_recipe_quantity(recipe),
-                    }
-                )
+            if not recipe.is_selected:
+                continue
+            if recipe.course_index is None:
+                unindexed.append(str(recipe.name or recipe.recipe_id))
+                continue
+            meals.append(
+                {
+                    "index": recipe.course_index,
+                    "quantity": CartClientMixin._existing_recipe_quantity(recipe),
+                }
+            )
+        if unindexed:
+            raise HelloFreshError(
+                f"Week {week.week_id} can't be saved: HelloFresh gave chosen meals without the "
+                f"course index the cart needs, so saving would drop them: "
+                f"{', '.join(sorted(unindexed))}"
+            )
         return meals
 
     @staticmethod
@@ -546,7 +579,7 @@ class CartClientMixin(_ClientCore):
                 )
             meals.append({"index": recipe.course_index, "quantity": quantity})
         if unknown:
-            raise HelloFreshError(
+            raise HelloFreshInvalidRequestError(
                 f"Unknown recipes for week {menu.week_id} (or missing a course index): "
                 f"{', '.join(sorted(unknown))}"
             )
@@ -568,7 +601,9 @@ class CartClientMixin(_ClientCore):
     # answer a route it doesn't have with a 400.
     _ROUTE_REFUSAL_RE = re.compile(r"\b(?:endpoint|route|path)\b|/carts\b|/size\b", re.IGNORECASE)
 
-    async def async_change_week_servings(self, week_id: str, servings: int) -> dict[str, Any]:
+    async def async_change_week_servings(
+        self, week_id: str, servings: int, *, subscription_id: str | None = None
+    ) -> dict[str, Any]:
         """Change how many people ONE week's box is for; the plan and the other weeks stay.
 
         The box keeps its meal count: the people segment of its handle is replaced
@@ -581,7 +616,10 @@ class CartClientMixin(_ClientCore):
         HelloFreshNotImplementedError, which puts up the write-actions repair.
 
         The week's box is read from HelloFresh under the week's write lock, so a meal change
-        made just before (here or in the app) keeps its meal count. Returns ``{week_id,
+        made just before (here or in the app) keeps its meal count. A box this client wrote
+        moments ago counts over a read that doesn't show it yet (see ``_unseen_written_box``),
+        so changing the number back right after a change is written, not skipped as already
+        done. ``subscription_id`` is as for :meth:`async_select_meals`. Returns ``{week_id,
         servings, product_handle, price, currency, changed}``: the price in major units, None
         when HelloFresh did not price it, and ``changed`` False when the box was already for
         that many people, in which case nothing is written.
@@ -590,11 +628,7 @@ class CartClientMixin(_ClientCore):
             raise HelloFreshInvalidRequestError(
                 f"Servings must be a whole number of people, got {servings!r}"
             )
-        if self._last_account_data is None:
-            raise HelloFreshError("No HelloFresh account data loaded yet")
-        week = self._last_account_data.get_week(week_id)
-        if week is None:
-            raise HelloFreshInvalidRequestError(f"HelloFresh week not found: {week_id}")
+        week = self._get_known_week_or_raise(week_id, subscription_id)
         subscription = await self._async_get_subscription_for_week(week)
 
         async with self._week_lock(week):
@@ -618,7 +652,8 @@ class CartClientMixin(_ClientCore):
                     f"Week {week_id} can no longer be changed: its deadline has passed or "
                     "HelloFresh has locked it."
                 )
-            box = self._week_box_handle(current, subscription)
+            read_box = self._week_box_handle(current, subscription)
+            box = self._unseen_written_box(current, subscription) or read_box
             parts = box_handle_parts(box)
             if box is None or parts is None:
                 raise HelloFreshNotImplementedError(
@@ -673,6 +708,7 @@ class CartClientMixin(_ClientCore):
                 raise
             # Week ids and box handles are not account-identifying.
             _LOGGER.info("HelloFresh week %s changed to box %s", week_id, target)
+            self._remember_written_box(week, read_box, target)
             self._clear_price_cache()
             await self._async_refresh_week_after_write(subscription, week)
             self._show_written_box(week, target, servings)
@@ -749,8 +785,64 @@ class CartClientMixin(_ClientCore):
         product = _dict_at(shown.raw, "product")
         if shown.servings == servings and product.get("handle") == handle:
             return
-        written = self._detached_week(shown, drop_menu=False)
-        specs = _dict_at(product, "specs")
-        written.raw["product"] = {**product, "handle": handle, "specs": {**specs, "size": servings}}
-        written.servings = servings
-        self._publish_week(written, None)
+        self._publish_week(self._week_with_box(shown, handle), None)
+
+    def _week_with_box(self, week: HelloFreshWeek, handle: str) -> HelloFreshWeek:
+        """A copy of ``week`` whose box is ``handle``, with that box's meals and people."""
+        copy = self._detached_week(week, drop_menu=False)
+        product = _dict_at(week.raw, "product")
+        specs = dict(_dict_at(product, "specs"))
+        parts = box_handle_parts(handle)
+        if parts is not None:
+            _prefix, meals, people, _n = parts
+            specs["size"] = people
+            if "meals" in specs:
+                specs["meals"] = meals
+            copy.servings = people
+            copy.meals_required = meals
+        copy.raw["product"] = {**product, "handle": handle, "specs": specs}
+        return copy
+
+    # How long a box this client wrote counts over a read still showing the box from before
+    # it. HelloFresh's read has been seen to lag a write by about a second; a read showing the
+    # old box this long after means the box was changed back elsewhere.
+    _WRITTEN_BOX_TTL = 120.0
+
+    def _remember_written_box(
+        self, week: HelloFreshWeek, built_on: str | None, written: str | None
+    ) -> None:
+        """Note the box just written for ``week``, built on a read showing ``built_on``.
+
+        When an earlier write is still remembered, a lagging read shows the box from before
+        THAT write, so its old box is kept.
+        """
+        key = (week.week_id, week.subscription_id)
+        previous = self._written_boxes.get(key)
+        if previous is not None and time.monotonic() - previous[2] <= self._WRITTEN_BOX_TTL:
+            built_on = previous[0]
+        if not built_on or not written or built_on == written:
+            self._written_boxes.pop(key, None)
+            return
+        self._written_boxes[key] = (built_on, written, time.monotonic())
+
+    def _unseen_written_box(
+        self, fresh: HelloFreshWeek, subscription: HelloFreshSubscription
+    ) -> str | None:
+        """The box this client wrote for ``fresh``'s week, while HelloFresh's read lags it.
+
+        That is while the read still shows the box from before the write, within
+        ``_WRITTEN_BOX_TTL`` of it. Any other read ends it: the read shows the written box, or
+        a box changed elsewhere since, and is current either way.
+        """
+        key = (fresh.week_id, fresh.subscription_id)
+        remembered = self._written_boxes.get(key)
+        if remembered is None:
+            return None
+        before, written, at = remembered
+        if (
+            time.monotonic() - at <= self._WRITTEN_BOX_TTL
+            and self._week_box_handle(fresh, subscription) == before
+        ):
+            return written
+        del self._written_boxes[key]
+        return None

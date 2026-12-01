@@ -69,7 +69,12 @@ class HelloFreshDeliveryEvent(HelloFreshCoordinatorEntity, EventEntity):
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        """Fire every event recorded since the last one this entity emitted."""
+        """Fire every event recorded since the last one this entity emitted.
+
+        An update without a new event still writes the state, so the entity goes unavailable
+        with a failed poll and back with a good one, like every other entity.
+        """
+        emitted = False
         for serial, event_type, attributes in self.coordinator.delivery_events:
             if serial <= self._consumed_serial:
                 continue
@@ -77,4 +82,7 @@ class HelloFreshDeliveryEvent(HelloFreshCoordinatorEntity, EventEntity):
             self._trigger_event(event_type, attributes)
             # Write after each event so back-to-back transitions each reach the state
             # machine (an event entity's state is only ever its latest event).
+            self.async_write_ha_state()
+            emitted = True
+        if not emitted:
             self.async_write_ha_state()

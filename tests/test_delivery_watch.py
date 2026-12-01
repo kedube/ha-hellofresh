@@ -8,6 +8,7 @@ re-finalizes so every derived view (``last_delivery_week``, ``tracked_order``) f
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest import mock
@@ -185,6 +186,32 @@ def test_watch_tick_records_transitions_and_notifies_on_change() -> None:
     # The identity-keyed get_weeks cache must not serve the pre-delivery response.
     assert coordinator._weeks_response_cache is None
     coordinator.async_update_listeners.assert_called_once()
+
+
+def test_a_write_while_the_tick_waits_still_shows_the_delivery() -> None:
+    """A write that lands while the tick waits on HelloFresh publishes a newer snapshot. It
+    holds the week the tick then marks delivered, but worked out the last delivery before."""
+    data = _data()
+
+    async def fake_refresh(live: HelloFreshAccountData) -> bool:
+        # The write's snapshot: the same week and order objects in new lists, as
+        # _publish_snapshot builds it.
+        coordinator.data = replace(
+            live, weeks=list(live.weeks), orders=list(live.orders)
+        ).finalize()
+        live.weeks[0].status = "DELIVERED"
+        live.weeks[0].delivered_at = ARRIVED
+        live.finalize()
+        return True
+
+    client = SimpleNamespace(async_refresh_delivery_status=fake_refresh)
+    coordinator = _coordinator(data, client)
+    _run(coordinator._async_delivery_watch_tick())
+
+    shown = coordinator.data
+    assert shown is not data
+    assert shown.last_delivery_week is shown.weeks[0]
+    assert [kind for _, kind, _ in coordinator.delivery_events] == [EVENT_BOX_DELIVERED]
 
 
 def test_watch_tick_skips_while_a_full_poll_runs_or_just_ran() -> None:

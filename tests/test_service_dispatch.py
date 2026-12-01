@@ -397,7 +397,7 @@ def test_a_successful_write_clears_the_repair_and_refreshes() -> None:
     with mock.patch(ISSUE_DELETE) as cleared:
         _call(handlers["skip_week"], {"week_id": "2026-W47"}, hass)
 
-    client.async_skip_week.assert_awaited_once_with("2026-W47")
+    client.async_skip_week.assert_awaited_once_with("2026-W47", subscription_id=None)
     cleared.assert_called_once_with(hass, "entry1")
     assert coordinator.calls == ["entry1"]
 

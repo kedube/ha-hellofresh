@@ -187,6 +187,64 @@ async def test_the_same_number_of_people_writes_nothing() -> None:
     assert client.last_account_data is data
 
 
+async def test_changing_the_number_back_while_hellofreshs_read_lags_is_written() -> None:
+    """2 to 4 to 2 people in quick succession: the read still says 2 after the first change,
+    and taking it at its word answered "already 2" and left the box for 4."""
+    _server, account, client, _data = await _polled()
+    account.shows_resize = False  # HelloFresh's read lags both writes
+
+    await client.async_change_week_servings(account.week_id, 4)
+    result = await client.async_change_week_servings(account.week_id, 2)
+
+    assert [resize["productHandle"] for resize in account.resizes] == [
+        "US-CBU-3-4-0",
+        "US-CBU-3-2-0",
+    ]
+    assert result["changed"] is True
+    assert client.last_account_data.get_week(account.week_id).servings == 2
+
+
+async def test_a_meal_change_right_after_a_resize_keeps_the_new_number_of_people() -> None:
+    """The cart write is built on the box HelloFresh has; a read still showing the box from
+    before a resize put the old number of people back."""
+    server, account, client, _data = await _polled()
+    account.shows_resize = False
+    await client.async_change_week_servings(account.week_id, 4)
+    start = len(server.requests)
+
+    await client.async_select_meals(account.week_id, ["recipe-11", "recipe-18", "recipe-20"])
+
+    carts = [write for write in server.writes(start) if write["method"] == "PUT"]
+    assert [cart["params"]["product-sku"] for cart in carts] == ["US-CBU-3-4-0"]
+
+
+async def test_a_read_showing_the_old_box_long_after_the_change_is_believed() -> None:
+    """Past the moment HelloFresh's read takes to catch up, a read with the old box means the
+    box was changed back elsewhere, so asking for that number writes nothing."""
+    _server, account, client, _data = await _polled()
+    account.shows_resize = False
+    await client.async_change_week_servings(account.week_id, 4)
+    client._WRITTEN_BOX_TTL = -1.0  # the write is long past
+
+    result = await client.async_change_week_servings(account.week_id, 2)
+
+    assert result["changed"] is False
+    assert len(account.resizes) == 1
+
+
+async def test_a_box_changed_elsewhere_since_the_write_is_believed() -> None:
+    """A read showing neither the box before the write nor the one written is a change made
+    in the app since, and the next change is built on it."""
+    _server, account, client, _data = await _polled()
+    account.shows_resize = False
+    await client.async_change_week_servings(account.week_id, 4)
+    account.box = "US-CBU-4-2-0"  # a fourth meal added in the app
+
+    await client.async_change_week_servings(account.week_id, 4)
+
+    assert account.resizes[-1]["productHandle"] == "US-CBU-4-4-0"
+
+
 async def test_the_box_is_read_from_hellofresh_so_a_meal_change_since_keeps_its_count() -> None:
     """The week's box is read under its lock: a 4-meal change made in the app stays 4 meals."""
     _server, account, client, _data = await _polled()
@@ -370,7 +428,7 @@ async def test_the_service_answers_the_interface_and_shows_the_change() -> None:
         "price": 129.99,
         "currency": "USD",
     }
-    client.async_change_week_servings.assert_awaited_once_with("2026-W47", 4)
+    client.async_change_week_servings.assert_awaited_once_with("2026-W47", 4, subscription_id=None)
     write_succeeded.assert_called_once()
     coordinator.async_after_write.assert_awaited_once_with()
 

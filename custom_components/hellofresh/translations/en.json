@@ -512,6 +512,10 @@
         "market_quantities": {
           "name": "Market quantities",
           "description": "Optional map of Market item ID, SKU or index to quantity, saved in the same cart write as the meals (0 or omitted removes an item). Leave it out to keep the week's current add-ons."
+        },
+        "subscription_id": {
+          "name": "Subscription ID",
+          "description": "Which subscription's week this is when the account has more than one. Defaults to the primary subscription."
         }
       }
     },
@@ -530,6 +534,10 @@
         "quantities": {
           "name": "Quantities",
           "description": "Map of market item id/sku/index to quantity (0 removes the item). Items omitted are left unselected."
+        },
+        "subscription_id": {
+          "name": "Subscription ID",
+          "description": "Which subscription's week this is when the account has more than one. Defaults to the primary subscription."
         }
       }
     },
@@ -544,6 +552,10 @@
         "week_id": {
           "name": "Week ID",
           "description": "The HelloFresh delivery week identifier."
+        },
+        "subscription_id": {
+          "name": "Subscription ID",
+          "description": "Which subscription's week this is when the account has more than one. Defaults to the primary subscription."
         }
       }
     },
@@ -558,6 +570,10 @@
         "week_id": {
           "name": "Week ID",
           "description": "The HelloFresh delivery week identifier."
+        },
+        "subscription_id": {
+          "name": "Subscription ID",
+          "description": "Which subscription's week this is when the account has more than one. Defaults to the primary subscription."
         }
       }
     },
@@ -576,6 +592,10 @@
         "delivery_option": {
           "name": "Delivery option",
           "description": "The delivery-option handle to move the week to (e.g. US-2-0800-2000)."
+        },
+        "subscription_id": {
+          "name": "Subscription ID",
+          "description": "Which subscription's week this is when the account has more than one. Defaults to the primary subscription."
         }
       }
     },
@@ -594,6 +614,10 @@
         "servings": {
           "name": "Servings",
           "description": "How many people the week's box is for after the change."
+        },
+        "subscription_id": {
+          "name": "Subscription ID",
+          "description": "Which subscription's week this is when the account has more than one. Defaults to the primary subscription."
         }
       }
     },
@@ -716,6 +740,10 @@
         "quantities": {
           "name": "Quantities",
           "description": "Optional map of recipe ID to serving count (positive integer). A recipe left out is priced at the count it has in the box (one if it is new)."
+        },
+        "subscription_id": {
+          "name": "Subscription ID",
+          "description": "Which subscription's week this is when the account has more than one. Defaults to the primary subscription."
         }
       }
     },
@@ -1424,8 +1452,8 @@
         "save_failed": "Couldn't save your box: {error}",
         "saved": "Your box is saved.",
         "unsaved_changes": "Unsaved changes",
-        "downsized_title": "HelloFresh downsized this box to fit your plan.",
-        "downsized_body": "Fewer items were saved than you picked — check the saved box below.",
+        "downsized_title": "Smaller box this week.",
+        "downsized_body": "You picked fewer meals than your plan has, so HelloFresh made this week's box smaller to match.",
         "kind_label": "Meals or extras",
         "meals": "Meals",
         "extras": "Extras",

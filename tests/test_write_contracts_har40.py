@@ -88,7 +88,7 @@ def _client(week: HelloFreshWeek) -> tuple[HelloFreshClient, list[dict]]:
     client._async_api_request = fake_request  # type: ignore[method-assign]
     client._async_response_json = fake_json  # type: ignore[method-assign]
     client._last_account_data = None
-    client._get_known_week_or_raise = lambda _week_id: week  # type: ignore[method-assign]
+    client._get_known_week_or_raise = lambda _week_id, _subscription_id=None: week  # type: ignore[method-assign]
     return client, sent
 
 

@@ -10,7 +10,7 @@ from .client_core import _LOGGER, _ClientCore, _dict_at
 from .const import api_country_code
 from .models import (
     HelloFreshDeliveryOption,
-    HelloFreshError,
+    HelloFreshInvalidRequestError,
     HelloFreshNotImplementedError,
     HelloFreshSubscription,
     HelloFreshWeek,
@@ -108,22 +108,25 @@ class DeliveryClientMixin(_ClientCore):
         items = payload.get("items")
         return [p for p in (items if isinstance(items, list) else []) if isinstance(p, dict)]
 
-    async def async_skip_week(self, week_id: str) -> None:
+    async def async_skip_week(self, week_id: str, *, subscription_id: str | None = None) -> None:
         """Skip a delivery week (set its delivery status to PAUSED)."""
-        await self._async_set_week_status(week_id, "PAUSED")
+        await self._async_set_week_status(week_id, "PAUSED", subscription_id)
 
-    async def async_unskip_week(self, week_id: str) -> None:
+    async def async_unskip_week(self, week_id: str, *, subscription_id: str | None = None) -> None:
         """Undo a skipped delivery week (set its delivery status back to RUNNING)."""
-        await self._async_set_week_status(week_id, "RUNNING")
+        await self._async_set_week_status(week_id, "RUNNING", subscription_id)
 
-    async def _async_set_week_status(self, week_id: str, status: str) -> None:
+    async def _async_set_week_status(
+        self, week_id: str, status: str, subscription_id: str | None = None
+    ) -> None:
         """Skip or unskip a week, then re-read it.
 
         No "already skipped" early-return: the local snapshot is the previous poll, and an
         unskip done on the website since then would have made this explicit request a silent
-        no-op. The status PATCH is idempotent.
+        no-op. The status PATCH is idempotent. ``subscription_id`` names whose week it is when
+        two subscriptions share the week id; without it, the primary subscription's.
         """
-        week = self._get_known_week_or_raise(week_id)
+        week = self._get_known_week_or_raise(week_id, subscription_id)
         async with self._week_lock(week):
             await self._async_patch_delivery_status(week, status)
             self._clear_price_cache()
@@ -182,20 +185,25 @@ class DeliveryClientMixin(_ClientCore):
             _template_debug_path(path),
         )
 
-    async def async_change_one_off_delivery(self, week_id: str, delivery_option: str) -> None:
+    async def async_change_one_off_delivery(
+        self, week_id: str, delivery_option: str, *, subscription_id: str | None = None
+    ) -> None:
         """Reschedule a single week's delivery to a different delivery option (slot/day).
 
         HAR-verified: ``POST /gw/api/subscriptions/{subscription_id}/oneoff`` with body
         ``{"id", "delivery_option", "week", "source"}``. This is a one-off change affecting
-        only the given week, not the recurring plan.
+        only the given week, not the recurring plan. ``subscription_id`` is as for
+        :meth:`async_skip_week`.
         """
-        week = self._get_known_week_or_raise(week_id)
+        week = self._get_known_week_or_raise(week_id, subscription_id)
         if week.subscription_id is None:
             raise HelloFreshNotImplementedError(
                 f"Week {week_id} does not expose a subscription id, so it cannot be rescheduled."
             )
         if not delivery_option or not delivery_option.strip():
-            raise HelloFreshError("A delivery_option handle is required to reschedule a week")
+            raise HelloFreshInvalidRequestError(
+                "A delivery_option handle is required to reschedule a week"
+            )
         # Gate on the capability the account actually advertises for this week.
         if week.allowed_actions and not week.allowed_actions.get("oneOffChange", False):
             raise HelloFreshNotImplementedError(
@@ -321,7 +329,7 @@ class DeliveryClientMixin(_ClientCore):
         ``/gw/api/subscriptions/{id}`` which sends lowercase ``country=us``. Both are as captured.
         """
         if not product_handle or not product_handle.strip():
-            raise HelloFreshError("A product_handle is required to change the plan")
+            raise HelloFreshInvalidRequestError("A product_handle is required to change the plan")
 
         handle = product_handle.strip()
         subscription = await self._async_resolve_subscription(subscription_id)
@@ -375,7 +383,7 @@ class DeliveryClientMixin(_ClientCore):
           silently misled.
         """
         if not delivery_option or not delivery_option.strip():
-            raise HelloFreshError("A delivery_option handle is required")
+            raise HelloFreshInvalidRequestError("A delivery_option handle is required")
 
         handle = delivery_option.strip()
         subscription = await self._async_resolve_subscription(subscription_id)

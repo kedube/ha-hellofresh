@@ -512,6 +512,10 @@
         "market_quantities": {
           "name": "Markt-Mengen",
           "description": "Optionale Zuordnung von Markt-Artikel-ID, SKU oder Index zur Menge, gespeichert im selben Warenkorb-Update wie die Gerichte (0 oder nicht aufgeführt entfernt einen Artikel). Weglassen, um die aktuellen Markt-Artikel der Woche zu behalten."
+        },
+        "subscription_id": {
+          "name": "Abo-ID",
+          "description": "Zu welchem Abo die Woche gehört, wenn das Konto mehrere hat. Standard ist das Hauptabo."
         }
       }
     },
@@ -530,6 +534,10 @@
         "quantities": {
           "name": "Mengen",
           "description": "Zuordnung von Markt-Artikel-ID zu Anzahl. Eine Anzahl von 0 entfernt den Artikel."
+        },
+        "subscription_id": {
+          "name": "Abo-ID",
+          "description": "Zu welchem Abo die Woche gehört, wenn das Konto mehrere hat. Standard ist das Hauptabo."
         }
       }
     },
@@ -544,6 +552,10 @@
         "week_id": {
           "name": "Wochen-ID",
           "description": "Die Kennung der HelloFresh-Lieferwoche."
+        },
+        "subscription_id": {
+          "name": "Abo-ID",
+          "description": "Zu welchem Abo die Woche gehört, wenn das Konto mehrere hat. Standard ist das Hauptabo."
         }
       }
     },
@@ -558,6 +570,10 @@
         "week_id": {
           "name": "Wochen-ID",
           "description": "Die Kennung der HelloFresh-Lieferwoche."
+        },
+        "subscription_id": {
+          "name": "Abo-ID",
+          "description": "Zu welchem Abo die Woche gehört, wenn das Konto mehrere hat. Standard ist das Hauptabo."
         }
       }
     },
@@ -576,6 +592,10 @@
         "delivery_option": {
           "name": "Lieferoption",
           "description": "Die Kennung der Lieferoption für diese Woche, wie von \"Lieferoptionen abrufen\" zurückgegeben."
+        },
+        "subscription_id": {
+          "name": "Abo-ID",
+          "description": "Zu welchem Abo die Woche gehört, wenn das Konto mehrere hat. Standard ist das Hauptabo."
         }
       }
     },
@@ -594,6 +614,10 @@
         "servings": {
           "name": "Personen",
           "description": "Für wie viele Personen die Kochbox der Woche nach der Änderung ist."
+        },
+        "subscription_id": {
+          "name": "Abo-ID",
+          "description": "Zu welchem Abo die Woche gehört, wenn das Konto mehrere hat. Standard ist das Hauptabo."
         }
       }
     },
@@ -716,6 +740,10 @@
         "quantities": {
           "name": "Mengen",
           "description": "Optionale Zuordnung von Rezept-ID zu Portionsanzahl (positive ganze Zahl)."
+        },
+        "subscription_id": {
+          "name": "Abo-ID",
+          "description": "Zu welchem Abo die Woche gehört, wenn das Konto mehrere hat. Standard ist das Hauptabo."
         }
       }
     },
@@ -1424,8 +1452,8 @@
         "save_failed": "Deine Box konnte nicht gespeichert werden: {error}",
         "saved": "Deine Box ist gespeichert.",
         "unsaved_changes": "Ungespeicherte Änderungen",
-        "downsized_title": "HelloFresh hat diese Box an deinen Plan angepasst und verkleinert.",
-        "downsized_body": "Es wurden weniger Artikel gespeichert als gewählt — sieh dir die gespeicherte Box unten an.",
+        "downsized_title": "Kleinere Box diese Woche.",
+        "downsized_body": "Du hast weniger Gerichte gewählt, als dein Plan vorsieht, daher hat HelloFresh die Box dieser Woche passend verkleinert.",
         "kind_label": "Gerichte oder Extras",
         "meals": "Gerichte",
         "extras": "Add-ons",

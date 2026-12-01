@@ -260,8 +260,9 @@ through `hellofresh.select_market_items`, and both together through `select_meal
 [`market_quantities`](services.md#hellofreshselect_meals) — one cart write, so a meal change can
 never be undone by the Market write that follows it. **Review** opens the whole box: every meal and
 extra with what's new, changed or removed, the price breakdown, and Save / Discard. Choosing more
-or fewer meals than your plan resizes that week's box (minimum two), and the bar says so. If
-HelloFresh downsizes the box on save, a notice stays on that week until you dismiss it.
+or fewer meals than your plan resizes that week's box (minimum two; a meal at 2 counts as two),
+and the bar says so. After saving fewer meals than your plan has, a notice that the week's box is
+smaller stays on that week until you dismiss it.
 
 Pending changes survive switching tabs and weeks, and the card's own background refreshes — they are
 only dropped when saved, discarded, or no longer possible (the deadline passed).

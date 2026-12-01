@@ -622,7 +622,7 @@ async def test_the_get_weeks_after_a_resize_already_shows_the_new_servings(
     entry = await _load(hass)
     coordinator = entry.runtime_data
 
-    async def _resize(self, week_id, servings):
+    async def _resize(self, week_id, servings, *, subscription_id=None):
         weeks = [
             replace(week, servings=servings) if week.week_id == week_id else week
             for week in coordinator.data.weeks

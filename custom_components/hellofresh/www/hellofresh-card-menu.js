@@ -325,7 +325,7 @@ export class BoxStore {
       this.mealsDirty(week) &&
       L.isWeekEditable(week) &&
       !this.stale(week) &&
-      L.mealsCount(this.displayMeals(week)) >= L.MIN_MEALS &&
+      L.servingsTotal(this.displayMeals(week)) >= L.MIN_MEALS &&
       L.buildMealWrite(week, this.displayMeals(week)).recipe_ids.length > 0
     );
   }
@@ -386,7 +386,7 @@ export class BoxStore {
     card.renderBoxBar();
     let entry;
     try {
-      const data = { week_id: weekId, recipe_ids: write.recipe_ids };
+      const data = { ...L.weekRef(week), recipe_ids: write.recipe_ids };
       if (Object.keys(write.quantities).length) data.quantities = write.quantities;
       entry = { status: "ok", data: await card.call("preview_meal_price", data) };
     } catch (err) {
@@ -424,7 +424,8 @@ export class BoxStore {
     const mealsDirty = this.mealsDirty(week);
     const marketDirty = this.marketDirty(week);
     if (mealsDirty) {
-      const count = L.mealsCount(this.displayMeals(week));
+      // The box's size, as HelloFresh counts it: a meal at 2 fills two of its meals.
+      const count = L.servingsTotal(this.displayMeals(week));
       if (count < L.MIN_MEALS) {
         card.toast(t("box.min_toast", { min: L.MIN_MEALS, selected: count }), true);
         return;
@@ -435,12 +436,12 @@ export class BoxStore {
     if (mealsDirty) {
       const write = L.buildMealWrite(week, this.displayMeals(week));
       service = "select_meals";
-      data = { week_id: week.week_id, recipe_ids: write.recipe_ids };
+      data = { ...L.weekRef(week), recipe_ids: write.recipe_ids };
       if (Object.keys(write.quantities).length) data.quantities = write.quantities;
       if (marketDirty) data.market_quantities = L.buildMarketWrite(this.displayMarket(week));
     } else {
       service = "select_market_items";
-      data = { week_id: week.week_id, quantities: L.buildMarketWrite(this.displayMarket(week)) };
+      data = { ...L.weekRef(week), quantities: L.buildMarketWrite(this.displayMarket(week)) };
     }
     // The box as it was saved before this save, for its Undo.
     const before = { meals: new Map(this.savedMeals(week)), market: new Map(this.savedMarket(week)) };
@@ -715,7 +716,7 @@ export async function changeServings(card, week, servings, { undoing = false } =
   card.renderView();
   let failed = null;
   try {
-    await card.call("change_week_servings", { week_id: weekId, servings });
+    await card.call("change_week_servings", { ...L.weekRef(week), servings });
   } catch (err) {
     // HelloFresh may not offer this at all; its own words say so.
     failed = (err && err.message) || String(err);
@@ -728,7 +729,7 @@ export async function changeServings(card, week, servings, { undoing = false } =
   else {
     const undo =
       before && before !== servings
-        ? card.weekUndo(weekId, () => changeServings(card, card.weekById(weekId) || week, before, { undoing: true }))
+        ? card.weekUndo(weekId, () => changeServings(card, card.weekById(weekId, week.subscription_id) || week, before, { undoing: true }))
         : null;
     card.toast(t("servings.done", { people: t("card.people", { count: servings }) }), false, { undo });
   }
@@ -2017,8 +2018,8 @@ export function renderBoxBar(card, week) {
   const dirty = box.dirty(week);
   if (!editable && !dirty) return "";
   const meals = box.displayMeals(week);
-  const count = L.mealsCount(meals);
-  const servings = L.servingsTotal(meals);
+  // The box's size, as HelloFresh counts it: a meal at 2 fills two of its meals.
+  const count = L.servingsTotal(meals);
   const required = Number(week.meals_required) || 0;
   const extraCount = UI.extrasCount(box.displayMarket(week));
   const slots = [];
@@ -2028,7 +2029,6 @@ export function renderBoxBar(card, week) {
   }
   const line = [
     `<span>${required ? ht("box.selected_of_required", { selected: count, required }) : ht("meals.count", { count })}</span>`,
-    servings !== count ? `<span class="hf-muted">${ht("meals.servings", { count: servings })}</span>` : "",
     extraCount ? `<span class="hf-muted">${ht("meals.extras", { count: extraCount })}</span>` : "",
   ].filter(Boolean).join("");
   const closed = dirty && !editable;
@@ -2177,7 +2177,8 @@ function renderReview(card, week) {
     return lineItem(L.resizedImage(item.image_url, 160), item.name, qty == null ? ht("box.removed") : `${qty} ×${price}`, tag, qty == null);
   });
 
-  const count = L.mealsCount(meals);
+  // The box's size, as HelloFresh counts it: a meal at 2 fills two of its meals.
+  const count = L.servingsTotal(meals);
   const required = Number(week.meals_required) || 0;
   const dirty = box.dirty(week);
   const stale = dirty && L.isWeekEditable(week) && box.stale(week);

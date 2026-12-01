@@ -661,6 +661,13 @@ class HelloFreshDataUpdateCoordinator(DataUpdateCoordinator[HelloFreshAccountDat
                 return
             if not changed:
                 return
+            current = self.data
+            if current is not None and current is not data:
+                # A write published a newer snapshot while HelloFresh answered. It holds the
+                # week and order objects just updated in place, but worked out what follows
+                # from them (the tracked order, the last delivery, the upcoming orders) before
+                # the update, so it is worked out again.
+                current.finalize()
             self._record_transitions(old_snapshot, data)
             # The data object was mutated in place, so the identity-keyed get_weeks cache is
             # stale.

@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import asyncio
 
-from test_client_fixes import Account, FakeHelloFresh, make_client
+import pytest
+
+from custom_components.hellofresh.models import HelloFreshError
+from test_client_fixes import APP, Account, FakeHelloFresh, make_client
 from test_week_servings import _polled
 
 
@@ -83,3 +86,31 @@ async def test_a_market_write_keeps_a_fourth_meal_added_in_the_app_since_the_pol
 
     assert account.selection == {11: 1, 18: 1, 20: 1, 32: 1}
     assert account.box == "US-CBU-4-2-0"
+
+
+class UnindexedMealAccount(Account):
+    """A menu read that gives one of the chosen meals without its course index."""
+
+    def _menu(self, params, body):
+        status, menu = super()._menu(params, body)
+        if status == 200:
+            for meal in menu["meals"]:
+                if meal["index"] == 20:
+                    del meal["index"]
+        return status, menu
+
+
+async def test_a_market_save_never_drops_a_chosen_meal_it_cannot_send_back() -> None:
+    """The cart write replaces the whole selection: a chosen meal left out of it is removed,
+    and the box sized down without it. The Market save is refused instead."""
+    server = FakeHelloFresh()
+    account = UnindexedMealAccount(server)
+    client = make_client(server)
+    await client.async_get_account_data()
+    start = len(server.requests)
+
+    with pytest.raises(HelloFreshError, match="Meal 20"):
+        await client.async_select_market_items(account.week_id, {str(APP): 2})
+
+    assert server.writes(start) == []
+    assert account.selection == {11: 1, 18: 1, 20: 1}

@@ -932,12 +932,15 @@ class HelloFreshPayloadNormalizer:
             default=None,
         )
 
-        # `item_id` falls back to the SKU or index when no recipe id is present, so it cannot
-        # be handed to the recipe-detail API. Keep the real recipe id separately (None when
-        # absent) so a caller can tell "look this up" from "there is nothing to look up".
+        # `item_id` falls back to the index when no recipe id is present, so it cannot be
+        # handed to the recipe-detail API. Keep the real recipe id separately (None when
+        # absent) so a caller can tell "look this up" from "there is nothing to look up". Not
+        # the SKU: every add-on in a group carries the group's, so two add-ons without a recipe
+        # id shared one id, and choosing the second ordered the first. The index is the item's
+        # own, and the key the cart orders it by.
         raw_recipe_id = recipe_data.get("id")
         return HelloFreshMarketItem(
-            item_id=str(recipe_data.get("id") or raw_item.get("sku") or index),
+            item_id=str(recipe_data.get("id") or index),
             recipe_id=str(raw_recipe_id)
             if isinstance(raw_recipe_id, str) and raw_recipe_id
             else None,

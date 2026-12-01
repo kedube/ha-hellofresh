@@ -512,6 +512,10 @@
         "market_quantities": {
           "name": "Quantités d'extras",
           "description": "Correspondance facultative entre identifiant, SKU ou index d'extra et quantité, enregistrée dans la même mise à jour du panier que les repas (0 ou absent retire l'extra). Omettez-la pour conserver les extras actuels de la semaine."
+        },
+        "subscription_id": {
+          "name": "Identifiant d'abonnement",
+          "description": "L'abonnement auquel appartient la semaine lorsque le compte en a plusieurs. Par défaut, l'abonnement principal."
         }
       }
     },
@@ -530,6 +534,10 @@
         "quantities": {
           "name": "Quantités",
           "description": "Correspondance entre identifiant d'extra et quantité. Une quantité de 0 retire l'extra."
+        },
+        "subscription_id": {
+          "name": "Identifiant d'abonnement",
+          "description": "L'abonnement auquel appartient la semaine lorsque le compte en a plusieurs. Par défaut, l'abonnement principal."
         }
       }
     },
@@ -544,6 +552,10 @@
         "week_id": {
           "name": "Identifiant de semaine",
           "description": "L'identifiant de la semaine de livraison HelloFresh."
+        },
+        "subscription_id": {
+          "name": "Identifiant d'abonnement",
+          "description": "L'abonnement auquel appartient la semaine lorsque le compte en a plusieurs. Par défaut, l'abonnement principal."
         }
       }
     },
@@ -558,6 +570,10 @@
         "week_id": {
           "name": "Identifiant de semaine",
           "description": "L'identifiant de la semaine de livraison HelloFresh."
+        },
+        "subscription_id": {
+          "name": "Identifiant d'abonnement",
+          "description": "L'abonnement auquel appartient la semaine lorsque le compte en a plusieurs. Par défaut, l'abonnement principal."
         }
       }
     },
@@ -576,6 +592,10 @@
         "delivery_option": {
           "name": "Option de livraison",
           "description": "L'identifiant de l'option de livraison pour cette semaine, tel que renvoyé par \"Obtenir les options de livraison\"."
+        },
+        "subscription_id": {
+          "name": "Identifiant d'abonnement",
+          "description": "L'abonnement auquel appartient la semaine lorsque le compte en a plusieurs. Par défaut, l'abonnement principal."
         }
       }
     },
@@ -594,6 +614,10 @@
         "servings": {
           "name": "Personnes",
           "description": "Le nombre de personnes pour lequel la box de la semaine est prévue après le changement."
+        },
+        "subscription_id": {
+          "name": "Identifiant d'abonnement",
+          "description": "L'abonnement auquel appartient la semaine lorsque le compte en a plusieurs. Par défaut, l'abonnement principal."
         }
       }
     },
@@ -716,6 +740,10 @@
         "quantities": {
           "name": "Quantités",
           "description": "Correspondance facultative entre identifiant de recette et nombre de parts (entier positif)."
+        },
+        "subscription_id": {
+          "name": "Identifiant d'abonnement",
+          "description": "L'abonnement auquel appartient la semaine lorsque le compte en a plusieurs. Par défaut, l'abonnement principal."
         }
       }
     },
@@ -1424,8 +1452,8 @@
         "save_failed": "Impossible d'enregistrer votre box : {error}",
         "saved": "Votre box est enregistrée.",
         "unsaved_changes": "Modifications non enregistrées",
-        "downsized_title": "HelloFresh a réduit cette box pour l'adapter à votre formule.",
-        "downsized_body": "Moins d'articles ont été enregistrés que vous n'en aviez choisi — vérifiez la box enregistrée ci-dessous.",
+        "downsized_title": "Box plus petite cette semaine.",
+        "downsized_body": "Vous avez choisi moins de repas que n'en prévoit votre formule, HelloFresh a donc réduit la box de cette semaine en conséquence.",
         "kind_label": "Repas ou extras",
         "meals": "Repas",
         "extras": "Extras",

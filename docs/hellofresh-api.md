@@ -880,8 +880,8 @@ It returns `{"hasSeamlessDowngraded": false}`.
   and `preselectedQuantity` stays the item's weekly quantity. To drop an item that comes every week
   for this week only, send it with `oneOffQuantity: 0` and its `preselectedQuantity`; leaving it out
   doesn't cancel it (app). Send a pairing extra's `courses` back as they were.
-- `hasSeamlessDowngraded: true` means HelloFresh saved the cart but shrank the box to fit, so the
-  saved selection is smaller than the one sent.
+- `hasSeamlessDowngraded: true` means the week was saved as a smaller box than the plan's, as when
+  2 meals are picked on a 3-meal plan. The meals sent are all saved.
 
 ### Resize one week
 

@@ -203,14 +203,24 @@ def test_event_entity_fires_only_new_events_and_never_replays_history() -> None:
         event_serial=1,
     )
     entity = HelloFreshDeliveryEvent(coordinator, EVENTS[0])
+    fired: list[str] = []
+    trigger = entity._trigger_event
+
+    def record(event_type, attributes=None):
+        fired.append(event_type)
+        trigger(event_type, attributes)
+
+    entity._trigger_event = record  # type: ignore[method-assign]
     writes: list[str | None] = []
     entity.async_write_ha_state = lambda: writes.append(entity.state_attributes.get("event_type"))  # type: ignore[method-assign]
     assert entity.entity_id == "event.hellofresh_delivery_events"
     assert entity.event_types == DELIVERY_EVENT_TYPES
 
-    # The event recorded before the entity existed is history: nothing fires.
+    # The event recorded before the entity existed is history: nothing fires. The state is
+    # still written, so the entity's availability follows the poll.
     entity._handle_coordinator_update()
-    assert writes == []
+    assert fired == []
+    assert writes == [None]
 
     coordinator.delivery_events.extend(
         [
@@ -218,10 +228,36 @@ def test_event_entity_fires_only_new_events_and_never_replays_history() -> None:
             (3, EVENT_MENU_PUBLISHED, {"week_id": "2026-W40"}),
         ]
     )
+    writes.clear()
     entity._handle_coordinator_update()
     # Each transition reaches the state machine in order; the entity settles on the last.
+    assert fired == [EVENT_BOX_DELIVERED, EVENT_MENU_PUBLISHED]
     assert writes == [EVENT_BOX_DELIVERED, EVENT_MENU_PUBLISHED]
     assert entity.state_attributes["week_id"] == "2026-W40"
-    # A listener update with nothing new fires nothing.
+    # A listener update with nothing new fires nothing; it writes the same state again.
+    writes.clear()
     entity._handle_coordinator_update()
-    assert len(writes) == 2
+    assert fired == [EVENT_BOX_DELIVERED, EVENT_MENU_PUBLISHED]
+    assert writes == [EVENT_MENU_PUBLISHED]
+
+
+def test_event_entity_goes_unavailable_with_a_failed_poll() -> None:
+    """Every other entity turns unavailable when polls fail; the event entity did not, since it
+    wrote its state only when it fired an event."""
+    coordinator = SimpleNamespace(
+        data=_data([_week()]),
+        config_entry=SimpleNamespace(entry_id="entry-1", title="HelloFresh"),
+        delivery_events=[],
+        event_serial=0,
+        last_update_success=True,
+    )
+    entity = HelloFreshDeliveryEvent(coordinator, EVENTS[0])
+    availability: list[bool] = []
+    entity.async_write_ha_state = lambda: availability.append(entity.available)  # type: ignore[method-assign]
+
+    coordinator.last_update_success = False
+    entity._handle_coordinator_update()
+    coordinator.last_update_success = True
+    entity._handle_coordinator_update()
+
+    assert availability == [False, True]

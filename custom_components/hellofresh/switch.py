@@ -94,9 +94,13 @@ class HelloFreshSwitch(HelloFreshCoordinatorEntity, SwitchEntity):
             return
         try:
             if skipped:
-                await self.coordinator.client.async_skip_week(week.week_id)
+                await self.coordinator.client.async_skip_week(
+                    week.week_id, subscription_id=week.subscription_id
+                )
             else:
-                await self.coordinator.client.async_unskip_week(week.week_id)
+                await self.coordinator.client.async_unskip_week(
+                    week.week_id, subscription_id=week.subscription_id
+                )
         except HelloFreshError as err:
             # The rule the services use: a rejected sign-in starts reauth, an action
             # HelloFresh has no endpoint for raises the repair, and anything else (a timeout,

@@ -56,7 +56,9 @@ export const {
 
 // ---- limits ------------------------------------------------------------------------------
 
-// Smallest box HelloFresh sells, in DISTINCT meals (the client's MIN_MEALS_PER_WEEK).
+// Smallest box HelloFresh sells (the client's MIN_MEALS_PER_WEEK). A box's size is the total of
+// its meals' counts, as HelloFresh and the integration count it: a meal at 2 fills two of the box's
+// meals (servingsTotal), so one meal at 2 is the smallest box too.
 export const MIN_MEALS = 2;
 // Per-meal servings stepper cap (HelloFresh's per-recipe maximum).
 export const MAX_MEAL_SERVINGS = 4;
@@ -426,7 +428,7 @@ export function needsSelection(week, now = Date.now()) {
   if (!isWeekEditable(week, now)) return false;
   if (week.needs_selection != null) return Boolean(week.needs_selection);
   if (isAutoPicked(week, now)) return true;
-  return savedMealSelection(week).size < MIN_MEALS;
+  return servingsTotal(savedMealSelection(week)) < MIN_MEALS;
 }
 
 // One of: skipped | delivered | shipping | needs | ready | locked.
@@ -1701,13 +1703,14 @@ export function boxUndoWrite(week, before, changed) {
   const market = before.market || new Map();
   if (changed.meals) {
     const write = buildMealWrite(week, meals);
-    if (write.recipe_ids.length < MIN_MEALS) return null;
-    const data = { week_id: week.week_id, recipe_ids: write.recipe_ids };
+    const total = write.recipe_ids.reduce((sum, id) => sum + (write.quantities[id] || 1), 0);
+    if (total < MIN_MEALS) return null;
+    const data = { ...weekRef(week), recipe_ids: write.recipe_ids };
     if (Object.keys(write.quantities).length) data.quantities = write.quantities;
     data.market_quantities = buildMarketWrite(market);
     return { service: "select_meals", data };
   }
-  return { service: "select_market_items", data: { week_id: week.week_id, quantities: buildMarketWrite(market) } };
+  return { service: "select_market_items", data: { ...weekRef(week), quantities: buildMarketWrite(market) } };
 }
 
 // The one-off delivery option a week's box is on now (the option for its current date), so a new
@@ -2039,10 +2042,25 @@ export function noteWrite(noted, service, data) {
 // puts it in order).
 export function mergeWeek(weeks, week) {
   const list = (weeks || []).slice();
-  const at = list.findIndex((w) => w.week_id === week.week_id);
+  const at = list.findIndex((w) => sameWeek(w, week));
   if (at >= 0) list[at] = week;
   else list.push(week);
   return list;
+}
+
+// Two subscriptions share ISO week ids, so a week is its id AND its subscription's: matched by the
+// id alone, one subscription's re-read week replaced the other's.
+export function sameWeek(a, b) {
+  return Boolean(a && b) && a.week_id === b.week_id && String(a.subscription_id ?? "") === String(b.subscription_id ?? "");
+}
+
+// A service call's week: its id, and whose week it is when it names a subscription. Without the
+// subscription Home Assistant takes the primary subscription's week, which for the second
+// subscription's box changed the first one's.
+export function weekRef(week) {
+  const ref = { week_id: week.week_id };
+  if (week.subscription_id != null && week.subscription_id !== "") ref.subscription_id = String(week.subscription_id);
+  return ref;
 }
 
 // ---- one request for several cards ----

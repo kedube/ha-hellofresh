@@ -30,6 +30,7 @@ from .client_core import (
 from .const import api_country_code, api_locale
 from .models import (
     HelloFreshError,
+    HelloFreshInvalidRequestError,
     HelloFreshNoMenuError,
     HelloFreshNotImplementedError,
     HelloFreshRecipe,
@@ -121,7 +122,7 @@ class MenusClientMixin(_ClientCore):
         """
         week = (week_id or "").strip()
         if not re.fullmatch(r"\d{4}-W\d{2}", week):
-            raise HelloFreshError(f"Invalid week_id {week_id!r}; expected YYYY-Www")
+            raise HelloFreshInvalidRequestError(f"Invalid week_id {week_id!r}; expected YYYY-Www")
 
         params: dict[str, Any] = {
             "country": api_country_code(self._country),
@@ -132,7 +133,7 @@ class MenusClientMixin(_ClientCore):
         for key, raw_values in (filters or {}).items():
             group = str(key).strip().lower()
             if not re.fullmatch(r"[a-z0-9-]+", group) or group in params:
-                raise HelloFreshError(f"Invalid filter group {key!r}")
+                raise HelloFreshInvalidRequestError(f"Invalid filter group {key!r}")
             if isinstance(raw_values, str):
                 candidates: list[Any] = raw_values.split(",")
             elif isinstance(raw_values, (list, tuple, set)):
@@ -140,14 +141,16 @@ class MenusClientMixin(_ClientCore):
             elif raw_values is None:
                 candidates = []
             else:
-                raise HelloFreshError(f"Invalid values for filter {key!r}")
+                raise HelloFreshInvalidRequestError(f"Invalid values for filter {key!r}")
             values: list[str] = []
             for candidate in candidates:
                 slug = str(candidate).strip().lower()
                 if not slug:
                     continue
                 if not re.fullmatch(r"[a-z0-9-]+", slug):
-                    raise HelloFreshError(f"Invalid filter value {candidate!r} for {key!r}")
+                    raise HelloFreshInvalidRequestError(
+                        f"Invalid filter value {candidate!r} for {key!r}"
+                    )
                 if slug not in values:
                     values.append(slug)
             if values:

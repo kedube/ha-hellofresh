@@ -303,6 +303,11 @@ class _ClientCore(HelloFreshPayloadNormalizer):
         # cart write re-reads the week under it, so a second write waits for the first and
         # builds on its result instead of on the last poll.
         self._week_locks: dict[tuple[str | None, str], asyncio.Lock] = {}
+        # The box each week was last written as, per (week id, subscription id): (the box
+        # HelloFresh's read showed before the write, the box written, monotonic time). The
+        # read can go on showing the old box for a moment after the write, and a write built
+        # on that read undid this one (client_cart._unseen_written_box).
+        self._written_boxes: dict[tuple[str, str | None], tuple[str, str, float]] = {}
         # The regional catalog's sold-out flags per week: (monotonic time, recipe id ->
         # (is_sold_out, is_hidden)).
         self._availability_cache: dict[str, tuple[float, dict[str, tuple[bool, bool]]]] = {}
@@ -337,7 +342,9 @@ class _ClientCore(HelloFreshPayloadNormalizer):
         # implementation against its declaration here.
 
         # client.py: the subscriptions and the weeks the client holds.
-        def _get_known_week_or_raise(self, week_id: str) -> HelloFreshWeek: ...
+        def _get_known_week_or_raise(
+            self, week_id: str, subscription_id: str | None = None
+        ) -> HelloFreshWeek: ...
 
         def _known_subscription(
             self, subscription_id: str | None

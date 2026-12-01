@@ -13,6 +13,12 @@ call targets (Developer tools offers a picker of your HelloFresh accounts). With
 it can be omitted. Only an account that is loaded can be used: while one is reloading, or after
 its setup failed, calls for it are refused.
 
+An account with two subscriptions has two boxes for the same week, under the same `week_id`. The
+services for one week (`select_meals`, `select_market_items`, `preview_meal_price`,
+`change_week_servings`, `skip_week`, `unskip_week` and `reschedule_week`) take an optional
+`subscription_id` saying whose box it is; every week from `get_weeks` carries its own. Without it
+they act on the primary subscription's box.
+
 Every Home Assistant user can call these services, not only administrators, and that includes the
 ones that change what HelloFresh bills you (`change_plan`, `change_week_servings`, `select_meals`,
 `select_market_items`, `skip_week`, `unskip_week`).
@@ -41,7 +47,7 @@ Change what is in a box.
 
 ### `hellofresh.select_meals`
 
-set the chosen recipes for a week (`week_id` + `recipe_ids`, with an optional `quantities` map of recipe id → servings for doubled portions; a recipe left out of it keeps the count it has in the box, one if it is new); writes to the website's own cart endpoint. Selecting more or fewer meals than your plan resizes the box for that week (minimum 2 meals); a meal at quantity 2 counts as two. An optional `market_quantities` map (Market item id/sku/index → quantity, exactly as in `select_market_items`; `0` or omitted removes an item) sets the week's add-ons **in the same cart write** — use it to change meals and extras together, because two separate writes each rebuild the cart from the last poll and the second can undo the first. Leave it out and the current add-ons are kept; pass `{}` to clear them. Optionally **returns a response** `{ "downgraded": <bool> }` — true when HelloFresh accepted the write but silently shrank the box to fit (see the seamless-downgrade note below)
+set the chosen recipes for a week (`week_id` + `recipe_ids`, with an optional `quantities` map of recipe id → servings for doubled portions; a recipe left out of it keeps the count it has in the box, one if it is new); writes to the website's own cart endpoint. Selecting more or fewer meals than your plan resizes the box for that week (minimum 2 meals); a meal at quantity 2 counts as two. An optional `market_quantities` map (Market item id/sku/index → quantity, exactly as in `select_market_items`; `0` or omitted removes an item) sets the week's add-ons **in the same cart write** — use it to change meals and extras together, because two separate writes each rebuild the cart from the last poll and the second can undo the first. Leave it out and the current add-ons are kept; pass `{}` to clear them. Optionally **returns a response** `{ "downgraded": <bool> }` — true when HelloFresh saved the week as a smaller box than your plan's, as when you pick 2 meals on a 3-meal plan (see [Seamless downgrades](#seamless-downgrades))
 
 ### `hellofresh.select_market_items`
 
@@ -207,11 +213,12 @@ refresh account data immediately, outside the normal polling interval
 
 ## Seamless downgrades
 
-If a meal or Market change is accepted but HelloFresh **silently downsizes the box** to fit (a
-"seamless downgrade"), `select_meals` and `select_market_items` report it in their
-`{"downgraded": true}` response, which the [HelloFresh card](dashboard.md#your-box-the-box-bar-and-saving)
-uses to show a dismissable notice on the affected week. No Home Assistant notification is raised,
-since the smaller box follows from your own edit.
+When you pick fewer meals than your plan has, say 2 on a 3-meal plan, HelloFresh saves that
+week as a smaller box (a "seamless downgrade"), with every meal you picked.
+`select_meals` and `select_market_items` report it in their `{"downgraded": true}` response,
+which the [HelloFresh card](dashboard.md#your-box-the-box-bar-and-saving) uses to show a
+dismissable notice on the week. No Home Assistant notification is raised, since the smaller box
+follows from your own edit.
 
 ## Calling these without YAML
 

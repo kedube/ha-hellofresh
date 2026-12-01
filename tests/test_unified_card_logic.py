@@ -1217,6 +1217,79 @@ def test_a_reread_week_goes_back_into_the_list() -> None:
     }
 
 
+def test_two_subscriptions_weeks_with_one_id_stay_apart() -> None:
+    """Week ids are ISO weeks, so two subscriptions have a week with the same id. A re-read
+    week goes back over its own entry, and a write names whose week it is."""
+    body = """
+      const first = { ...week("W", 1), subscription_id: "sub-1" };
+      const second = { ...week("W", 1), subscription_id: "sub-2" };
+      const reread = { ...second, is_skipped: true };
+      const merged = L.mergeWeek([first, second], reread);
+      return {
+        merged: merged.map((w) => [w.subscription_id, L.isSkipped(w)]),
+        same: L.sameWeek(second, reread),
+        other: L.sameWeek(first, second),
+        ref: L.weekRef(second),
+        noSubscription: L.weekRef(week("W", 1)),
+        numeric: L.weekRef({ week_id: "W", subscription_id: 1234567 }),
+      };
+    """
+    assert _run(body) == {
+        "merged": [["sub-1", False], ["sub-2", True]],
+        "same": True,
+        "other": False,
+        "ref": {"week_id": "W", "subscription_id": "sub-2"},
+        "noSubscription": {"week_id": "W"},
+        "numeric": {"week_id": "W", "subscription_id": "1234567"},
+    }
+
+
+def test_the_undo_of_a_save_names_the_weeks_subscription() -> None:
+    body = """
+      const w = { week_id: "W", subscription_id: "sub-2", recipes: [1, 2].map((i) => ({ recipe_id: `r${i}`, course_index: i })) };
+      const before = { meals: new Map([[1, 1], [2, 1]]), market: new Map([["m1", 1]]) };
+      return [
+        L.boxUndoWrite(w, before, { meals: true, market: false }).data.subscription_id,
+        L.boxUndoWrite(w, before, { meals: false, market: true }).data.subscription_id,
+      ];
+    """
+    assert _run(body) == ["sub-2", "sub-2"]
+
+
+def test_a_box_is_sized_by_its_meals_counts_as_hellofresh_does() -> None:
+    """One meal at 2 fills two of the box's meals: the smallest box, as the integration and
+    HelloFresh count it. The card counted distinct meals, so it refused to save or undo it."""
+    body = """
+      const w = { week_id: "W", recipes: [1, 2].map((i) => ({ recipe_id: `r${i}`, course_index: i })) };
+      const one = (qty) => ({ meals: new Map([[1, qty]]), market: new Map() });
+      // An open week whose payload has no needs_selection of its own: the card's rule decides.
+      const saved = (qty) => ({
+        ...week("S", 2),
+        allowed_actions: { mealSwap: true },
+        selection_deadline: future,
+        needs_selection: null,
+        recipes: [{ recipe_id: "r1", course_index: 1, is_selected: true, selected_quantity: qty }],
+      });
+      return {
+        doubledUndo: L.boxUndoWrite(w, one(2), { meals: true }).data,
+        singleUndo: L.boxUndoWrite(w, one(1), { meals: true }),
+        doubledNeeds: L.needsSelection(saved(2)),
+        singleNeeds: L.needsSelection(saved(1)),
+      };
+    """
+    assert _run(body) == {
+        "doubledUndo": {
+            "week_id": "W",
+            "recipe_ids": ["r1"],
+            "quantities": {"r1": 2},
+            "market_quantities": {},
+        },
+        "singleUndo": None,
+        "doubledNeeds": False,
+        "singleNeeds": True,
+    }
+
+
 def test_cards_share_one_request_unless_something_changed_since_it_began() -> None:
     """Three cards loading the same account at the same moment are one request. A read that
     began before a write (or before a change seen in Home Assistant) is never joined: its answer

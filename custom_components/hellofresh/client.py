@@ -30,6 +30,7 @@ from .const import api_country_code, api_locale
 from .models import (
     HelloFreshAccountData,
     HelloFreshError,
+    HelloFreshInvalidRequestError,
     HelloFreshNoSubscriptionError,
     HelloFreshNotImplementedError,
     HelloFreshOrder,
@@ -452,18 +453,27 @@ class HelloFreshClient(
             if subscription.subscription_id == subscription_id:
                 return subscription
         # The id stays out of the message: exception text is logged, and logs get shared.
-        raise HelloFreshError("HelloFresh has no such subscription on this account")
+        raise HelloFreshInvalidRequestError("HelloFresh has no such subscription on this account")
 
-    def _get_known_week_or_raise(self, week_id: str) -> HelloFreshWeek:
-        """Return a known account week or raise a user-facing error."""
+    def _get_known_week_or_raise(
+        self, week_id: str, subscription_id: str | None = None
+    ) -> HelloFreshWeek:
+        """Return a known account week or raise a user-facing error.
+
+        Two subscriptions share ISO week ids. Without ``subscription_id`` this is the primary
+        subscription's week; with it, that subscription's, so a write for the second box
+        doesn't land on the first.
+        """
         if self._last_account_data is None:
             raise HelloFreshError("No HelloFresh account data loaded yet")
 
-        week = self._last_account_data.get_week(week_id)
+        week = self._last_account_data.get_week(week_id, subscription_id)
         if week is not None:
             return week
 
-        raise HelloFreshError(f"HelloFresh week not found: {week_id}")
+        # The subscription id stays out of the message: exception text is logged, and logs
+        # get shared.
+        raise HelloFreshInvalidRequestError(f"HelloFresh week not found: {week_id}")
 
     async def _async_get_primary_subscription(self) -> HelloFreshSubscription:
         """Return the first subscription for auth validation."""
