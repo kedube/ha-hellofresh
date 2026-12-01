@@ -6,6 +6,8 @@ Notable changes for each tagged release. Versions correspond to git tags and to 
 version heading and publishes it as the release's Highlights.
 
 ## Unreleased
+
+## 4.29 — 2026-12-01
 ### Your box and the card
 - **A smaller box no longer raises a Home Assistant notification.** When you pick fewer meals
   than your plan has, say 2 on a 3-meal plan, HelloFresh saves that week as a smaller box with
