@@ -271,10 +271,10 @@ class _Services:
         self.schemas[service] = schema
 
 
-def _service_hass(calls: list):
+def _service_hass(calls: list, *, downgraded: bool = False):
     async def async_select_meals(week_id, recipe_ids, quantities=None, market_quantities=None):
         calls.append((week_id, recipe_ids, quantities, market_quantities))
-        return False
+        return downgraded
 
     async def async_request_refresh():
         return None
@@ -341,3 +341,24 @@ def test_handler_distinguishes_absent_from_empty(monkeypatch, extra, expected) -
 
     assert response == {"downgraded": False}
     assert calls == [("2026-W26", MEALS, {}, expected)]
+
+
+def test_downsized_box_is_reported_without_a_notification(monkeypatch) -> None:
+    """A downsized box follows from the user's own edit: the response says so for the card,
+    and no Home Assistant notification is raised."""
+    monkeypatch.setattr(
+        "custom_components.hellofresh.coordinator.async_delete_write_actions_issue",
+        lambda *_a, **_k: None,
+    )
+    notified: list = []
+    monkeypatch.setattr(
+        "homeassistant.components.persistent_notification.async_create",
+        lambda *a, **k: notified.append((a, k)),
+    )
+    hass = _service_hass([], downgraded=True)
+    services = _register(hass)
+    call = SimpleNamespace(data={"week_id": "2026-W26", "recipe_ids": MEALS}, hass=hass)
+    response = asyncio.new_event_loop().run_until_complete(services.handlers["select_meals"](call))
+
+    assert response == {"downgraded": True}
+    assert notified == []

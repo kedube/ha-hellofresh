@@ -12,7 +12,6 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, cast
 
-from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import (
     HomeAssistant,
@@ -902,44 +901,19 @@ async def _preview_meal_price(
     )
 
 
-def _notify_seamless_downgrade(
-    hass: HomeAssistant, coordinator: HelloFreshDataUpdateCoordinator, week_id: str
-) -> None:
-    """Warn the user that HelloFresh silently shrank the box to fit the new selection.
-
-    The cart write succeeded but HelloFresh applied a seamless downgrade, so fewer meals
-    were saved than requested. A persistent notification is the surfacing that works no
-    matter which path (service call or dashboard card) triggered the write.
-    """
-    persistent_notification.async_create(
-        hass,
-        (
-            f"HelloFresh accepted your meal change for week {week_id} but **downsized the "
-            "box** to fit — fewer meals were saved than you selected. Open the meal planner "
-            "to review the saved selection and re-pick if needed."
-        ),
-        title="HelloFresh box downsized",
-        notification_id=f"{DOMAIN}_seamless_downgrade_{coordinator.config_entry.entry_id}_{week_id}",
-    )
-
-
 async def _async_select(
     coordinator: HelloFreshDataUpdateCoordinator,
     call: ServiceCall,
-    week_id: str,
     action: Awaitable[Any],
 ) -> HandlerResponse:
     """Run a meal or Market selection write and report a seamless downgrade.
 
     Returns ``{"downgraded": bool}`` — ``True`` when HelloFresh accepted the write but
-    silently shrank the box to fit. A card can read this via ``return_response=true`` to
-    show an inline warning right where the edit happened; a persistent notification is
-    raised as well, so the warning reaches the user either way.
+    shrank the box to fit. A card reads this via ``return_response=true`` to show an inline
+    notice where the edit happened. No persistent notification is raised: the smaller box
+    follows from the user's own edit, not from a fault they need to act on.
     """
-    downgraded = bool(await _async_write(coordinator, call, action))
-    if downgraded:
-        _notify_seamless_downgrade(call.hass, coordinator, week_id)
-    return {"downgraded": downgraded}
+    return {"downgraded": bool(await _async_write(coordinator, call, action))}
 
 
 async def _select_meals(
@@ -957,7 +931,6 @@ async def _select_meals(
     return await _async_select(
         coordinator,
         call,
-        week_id,
         coordinator.client.async_select_meals(week_id, recipe_ids, quantities, market_quantities),
     )
 
@@ -974,7 +947,6 @@ async def _select_market_items(
     return await _async_select(
         coordinator,
         call,
-        week_id,
         coordinator.client.async_select_market_items(week_id, quantities),
     )
 

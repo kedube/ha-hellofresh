@@ -208,10 +208,10 @@ refresh account data immediately, outside the normal polling interval
 ## Seamless downgrades
 
 If a meal or Market change is accepted but HelloFresh **silently downsizes the box** to fit (a
-"seamless downgrade"), the integration raises a persistent notification so you know the saved
-selection is smaller than you asked for. `select_meals` and `select_market_items` also report it
-in their `{"downgraded": true}` response, which the [HelloFresh card](dashboard.md#your-box-the-box-bar-and-saving)
-uses to show a dismissable notice on the affected week.
+"seamless downgrade"), `select_meals` and `select_market_items` report it in their
+`{"downgraded": true}` response, which the [HelloFresh card](dashboard.md#your-box-the-box-bar-and-saving)
+uses to show a dismissable notice on the affected week. No Home Assistant notification is raised,
+since the smaller box follows from your own edit.
 
 ## Calling these without YAML
 

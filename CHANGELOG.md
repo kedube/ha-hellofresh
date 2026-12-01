@@ -6,6 +6,11 @@ Notable changes for each tagged release. Versions correspond to git tags and to 
 version heading and publishes it as the release's Highlights.
 
 ## Unreleased
+### Your box and the card
+- **A downsized box no longer raises a Home Assistant notification.** When HelloFresh saves a
+  smaller box than you picked, the card still shows its notice on that week and
+  `select_meals` / `select_market_items` still return `{"downgraded": true}`, but no
+  persistent notification is created, since the change follows from your own edit.
 
 ## 4.28 — 2026-11-22
 ### Sign-in and connection
