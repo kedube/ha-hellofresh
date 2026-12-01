@@ -157,6 +157,16 @@ def local_date(value: datetime) -> date:
     return dt_util.as_local(as_utc(value)).date()
 
 
+def stamped_date(value: datetime) -> date:
+    """Return the calendar day of a billing timestamp, where the household is.
+
+    One with an offset is read in Home Assistant's time zone, as ``local_date`` reads it. One
+    without an offset doesn't say where it was written, so it keeps its own date: read as UTC,
+    one stamped near midnight could move to the neighbouring day.
+    """
+    return local_date(value) if value.tzinfo is not None else value.date()
+
+
 # A box's handle: ``<COUNTRY>-<FAMILY>-<MEALS>-<PEOPLE>-<N>`` (``US-CBU-3-2-0``).
 _BOX_HANDLE_RE = re.compile(r"^(?P<prefix>.+)-(?P<meals>\d+)-(?P<people>\d+)-(?P<n>\d+)$")
 

@@ -8781,6 +8781,46 @@ def test_compute_next_delivery_total_sums_across_subscriptions() -> None:
     assert data.recent_order_id == "30000000003"
 
 
+def test_compute_next_delivery_total_keeps_each_subscriptions_next_delivery() -> None:
+    """The account's next delivery is the earliest; each subscription's own is kept beside it,
+    for a card showing that box (HelloFreshAccountData.for_subscription)."""
+    client = _make_client()
+    future_by_subscription = {
+        "sub-1": (date(2026, 6, 22), datetime(2026, 6, 18, tzinfo=timezone.utc)),
+        "sub-2": (date(2026, 6, 15), datetime(2026, 6, 11, tzinfo=timezone.utc)),
+    }
+    next_order_nr = {"sub-1": "30000000004", "sub-2": "30000000003"}
+    price_by_key: dict[tuple[str, date], tuple[float, str | None]] = {
+        ("sub-1", date(2026, 6, 22)): (85.00, "USD"),
+        ("sub-2", date(2026, 6, 15)): (45.50, "USD"),
+    }
+    discount_by_key = {("sub-1", date(2026, 6, 22)): (10.0, "SAVE10")}
+    data = HelloFreshAccountData().finalize()
+
+    client._compute_next_delivery_total(
+        data, future_by_subscription, next_order_nr, price_by_key, discount_by_key
+    )
+
+    assert (data.next_delivery_total, data.recent_order_id) == (45.50, "30000000003")
+    assert data.next_delivery_discount is None
+    assert data.next_delivery_by_subscription == {
+        "sub-1": {
+            "delivery_date": date(2026, 6, 22),
+            "total": 85.0,
+            "currency": "USD",
+            "discount": 10.0,
+            "order_id": "30000000004",
+        },
+        "sub-2": {
+            "delivery_date": date(2026, 6, 15),
+            "total": 45.5,
+            "currency": "USD",
+            "discount": None,
+            "order_id": "30000000003",
+        },
+    }
+
+
 def test_compute_next_delivery_total_empty_future() -> None:
     """With no future deliveries, data fields remain None."""
     client = _make_client()

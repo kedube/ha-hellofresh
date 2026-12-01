@@ -722,6 +722,25 @@ function fakeMealPlan(fx, { sample = false } = {}) {
 
 export function buildHass(origin, { dark = false, scenario = "default", latency = 250, fail = "", language = "en", mealPlan = false } = {}) {
   const fx = buildFixtures(origin, { scenario });
+  // ?scenario=two-boxes: a second subscription with a box in every week (a "Veggie Box"), so the
+  // account is shown one subscription at a time. Each box's weeks are its own copies.
+  const boxes = [];
+  if (scenario === "two-boxes") {
+    const veggie = JSON.parse(JSON.stringify(fx.weeks)).map((w) => ({ ...w, subscription_id: "sub-2", display_name: "Veggie Box" }));
+    fx.weeks.push(...veggie);
+    const next = fx.weeks.find((w) => w.is_editable && !w.is_skipped);
+    boxes.push(
+      { subscription_id: "sub-1", name: "Classic Box", meals: 3, servings: 2, next_delivery: next && next.delivery_date, main: true },
+      { subscription_id: "sub-2", name: "Veggie Box", meals: 2, servings: 4, next_delivery: next && next.delivery_date, main: false }
+    );
+  }
+  // As the integration answers: with two boxes, the one asked for (else the main one).
+  const chosenBox = (wanted) => (boxes.length < 2 ? null : boxes.some((b) => b.subscription_id === wanted) ? wanted : "sub-1");
+  const boxFields = (wanted) => ({
+    subscription_id: chosenBox(wanted),
+    subscriptions: boxes.length < 2 ? [] : JSON.parse(JSON.stringify(boxes)),
+    main_subscription_id: boxes.length ? "sub-1" : null,
+  });
   const plan = fakeMealPlan(fx, { sample: mealPlan });
   const calls = [];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -802,13 +821,18 @@ export function buildHass(origin, { dark = false, scenario = "default", latency 
     );
   }
 
-  const week = (id) => fx.weeks.find((w) => w.week_id === id);
+  // A week by id and, when the call names one, its subscription's (two boxes share week ids).
+  const week = (id, sub) => fx.weeks.find((w) => w.week_id === id && (sub == null || w.subscription_id === sub));
   const hellofresh = {
-    async get_weeks() {
-      return { weeks: JSON.parse(JSON.stringify(fx.weeks)), account: fx.account };
+    async get_weeks({ subscription_id } = {}) {
+      return { weeks: JSON.parse(JSON.stringify(fx.weeks)), account: { ...fx.account, ...boxFields(subscription_id) } };
     },
-    async get_account_summary() {
-      return JSON.parse(JSON.stringify(fx.summary));
+    async get_account_summary({ subscription_id } = {}) {
+      const fields = boxFields(subscription_id);
+      const veggie = fields.subscription_id === "sub-2"
+        ? { selected_plan: "Veggie Box", number_of_people: 4, required_meal_count: 2, selected_plan_total_price: null }
+        : {};
+      return { ...JSON.parse(JSON.stringify(fx.summary)), ...veggie, ...fields };
     },
     async get_meal_plan() {
       return plan.view();
@@ -835,8 +859,8 @@ export function buildHass(origin, { dark = false, scenario = "default", latency 
       const ids = w.recipes.filter((r, i) => (i + n) % 3 !== 0).map((r) => r.recipe_id);
       return { week_id, recipe_ids: ids, count: ids.length, filters };
     },
-    async preview_meal_price({ week_id, recipe_ids, quantities }) {
-      const w = week(week_id);
+    async preview_meal_price({ week_id, recipe_ids, quantities, subscription_id }) {
+      const w = week(week_id, subscription_id);
       let sub = 0;
       for (const id of recipe_ids) {
         const r = w.recipes.find((x) => x.recipe_id === id);
@@ -846,8 +870,8 @@ export function buildHass(origin, { dark = false, scenario = "default", latency 
       }
       return { meal_count: recipe_ids.length, grand_total: Number((sub + 10.99 - 10).toFixed(2)), sub_total: Number(sub.toFixed(2)), shipping_amount: 10.99, tax_amount: 0, discount_amount: 10, coupon_code: "PREMIUM10", surcharges: [] };
     },
-    async select_meals({ week_id, recipe_ids, quantities, market_quantities }) {
-      const w = week(week_id);
+    async select_meals({ week_id, recipe_ids, quantities, market_quantities, subscription_id }) {
+      const w = week(week_id, subscription_id);
       for (const r of w.recipes) {
         const on = recipe_ids.includes(r.recipe_id);
         // As the integration does: a meal left out of `quantities` keeps the count it has.
@@ -863,23 +887,23 @@ export function buildHass(origin, { dark = false, scenario = "default", latency 
       if (market_quantities) applyMarket(w, market_quantities);
       return { downgraded: false };
     },
-    async select_market_items({ week_id, quantities }) {
-      applyMarket(week(week_id), quantities);
+    async select_market_items({ week_id, quantities, subscription_id }) {
+      applyMarket(week(week_id, subscription_id), quantities);
       return { downgraded: false };
     },
-    async skip_week({ week_id }) {
-      const w = week(week_id);
+    async skip_week({ week_id, subscription_id }) {
+      const w = week(week_id, subscription_id);
       w.is_skipped = true;
       w.status = "SKIPPED";
     },
-    async unskip_week({ week_id }) {
-      const w = week(week_id);
+    async unskip_week({ week_id, subscription_id }) {
+      const w = week(week_id, subscription_id);
       w.is_skipped = false;
       w.status = "RUNNING";
       w.allowed_actions = { mealSwap: true };
     },
-    async reschedule_week({ week_id, delivery_option }) {
-      const w = week(week_id);
+    async reschedule_week({ week_id, delivery_option, subscription_id }) {
+      const w = week(week_id, subscription_id);
       const o = w.available_one_off_options.find((x) => x.handle === delivery_option);
       if (o) w.delivery_date = o.delivery_date;
     },
@@ -887,8 +911,8 @@ export function buildHass(origin, { dark = false, scenario = "default", latency 
       return { options: JSON.parse(JSON.stringify(fx.planOptions)) };
     },
     // One week's box for another number of people: the same meals, in the box's own family.
-    async change_week_servings({ week_id, servings }) {
-      const w = week(week_id);
+    async change_week_servings({ week_id, servings, subscription_id }) {
+      const w = week(week_id, subscription_id);
       const box = fx.planOptions.find((o) => o.family_handle === "cbu" && o.meals === w.meals_required && o.servings === servings);
       if (!box) throw new Error(`HelloFresh doesn't offer a box for ${servings} people this week.`);
       w.servings = servings;

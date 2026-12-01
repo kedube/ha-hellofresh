@@ -12,14 +12,19 @@ from typing import Any
 
 from .client_core import _LOGGER, _ClientCore
 from .const import api_country_code, api_locale
-from .models import HelloFreshAccountData, HelloFreshOrder, HelloFreshSubscription
+from .models import (
+    HelloFreshAccountData,
+    HelloFreshOrder,
+    HelloFreshSubscription,
+    next_delivery_billing,
+)
 from .parsers import (
     coerce_float,
     coerce_int,
-    local_date,
     local_today,
     parse_date,
     parse_datetime,
+    stamped_date,
 )
 
 # The spending view reuses the orders ledger the last poll read when it is this fresh.
@@ -352,7 +357,7 @@ class BillingClientMixin(_ClientCore):
             # PRIOR box instead, leaving the date ~a week behind the customer's last charge.
             # createdAt carries HelloFresh's own offset (-0700), so its day is read where the
             # household is, as `today` is: near midnight the two days differ.
-            if local_date(created_at) <= today:
+            if stamped_date(created_at) <= today:
                 latest_existing = latest_by_subscription.get(subscription_id)
                 if latest_existing is None or created_at > latest_existing:
                     latest_by_subscription[subscription_id] = created_at
@@ -413,7 +418,7 @@ class BillingClientMixin(_ClientCore):
         for subscription in subscriptions:
             latest = latest_by_subscription.get(subscription.subscription_id)
             if latest is not None:
-                subscription.recent_payment_date = local_date(latest)
+                subscription.recent_payment_date = stamped_date(latest)
             future = future_by_subscription.get(subscription.subscription_id)
             if future is not None:
                 subscription.next_payment_date = future[0]
@@ -426,22 +431,31 @@ class BillingClientMixin(_ClientCore):
         price_by_key: dict[tuple[str, date], tuple[float, str | None]],
         discount_by_key: dict[tuple[str, date], tuple[float, str | None]] | None = None,
     ) -> None:
-        """Sum all billing charges for the earliest upcoming delivery date and write to data."""
+        """Write each subscription's next billed delivery, and the account's, to ``data``.
+
+        The account's is the earliest upcoming delivery date with every subscription's charges
+        for it summed (see ``next_delivery_billing``); a card showing one subscription works
+        its own out from the same figures (``HelloFreshAccountData.for_subscription``).
+        """
         if not future_by_subscription:
             return
-        next_sub = min(future_by_subscription, key=lambda s: future_by_subscription[s][0])
-        data.recent_order_id = next_order_nr_by_subscription.get(next_sub)
-
-        next_date = min(d for d, _ in future_by_subscription.values())
-        total = sum(v[0] for k, v in price_by_key.items() if k[1] == next_date)
-        currency = next(
-            (v[1] for k, v in price_by_key.items() if k[1] == next_date and v[1]),
-            None,
-        )
-        data.next_delivery_total = round(total, 2) if total else None
-        data.next_delivery_total_currency = currency
-        discount = sum(v[0] for k, v in (discount_by_key or {}).items() if k[1] == next_date)
-        data.next_delivery_discount = round(discount, 2) if discount else None
+        discounts = discount_by_key or {}
+        data.next_delivery_by_subscription = {
+            subscription_id: {
+                "delivery_date": next_date,
+                "total": price_by_key.get((subscription_id, next_date), (None, None))[0],
+                "currency": price_by_key.get((subscription_id, next_date), (None, None))[1],
+                "discount": discounts.get((subscription_id, next_date), (None, None))[0],
+                "order_id": next_order_nr_by_subscription.get(subscription_id),
+            }
+            for subscription_id, (next_date, _created_at) in future_by_subscription.items()
+        }
+        (
+            data.next_delivery_total,
+            data.next_delivery_total_currency,
+            data.next_delivery_discount,
+            data.recent_order_id,
+        ) = next_delivery_billing(data.next_delivery_by_subscription)
 
     def _apply_prices_to_orders(
         self,
@@ -609,7 +623,7 @@ class BillingClientMixin(_ClientCore):
             return
 
         created_dates = [
-            local_date(created_at)
+            stamped_date(created_at)
             for item in payload
             if isinstance(item, dict)
             and str(item.get("transactionType") or "").upper() == "DEBIT"

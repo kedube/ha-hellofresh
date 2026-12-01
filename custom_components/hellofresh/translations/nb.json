@@ -468,6 +468,10 @@
         "include_recipes": {
           "name": "Ta med oppskrifter",
           "description": "Om hver uke returneres med menyen sin: oppskriftene, tilleggsproduktene og menyens seksjoner og filtre. Slått på som standard. Slå det av for å få et mye mindre svar når du bare trenger leveringsplanen, antall valgte retter og bestillingen."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Hvilket abonnement som skal vises når kontoen har flere å bytte mellom. Standard er hovedabonnementet."
         }
       }
     },
@@ -804,6 +808,10 @@
         "config_entry_id": {
           "name": "Konfigurasjons-ID",
           "description": "HelloFresh-kontoen handlingen gjelder når det er satt opp flere kontoer."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Hvilket abonnement som skal vises når kontoen har flere å bytte mellom. Standard er hovedabonnementet."
         }
       }
     },
@@ -814,6 +822,10 @@
         "config_entry_id": {
           "name": "Konfigurasjons-ID",
           "description": "HelloFresh-kontoen handlingen gjelder når det er satt opp flere kontoer."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Hvilket abonnement som skal vises når kontoen har flere å bytte mellom. Standard er hovedabonnementet."
         }
       }
     },
@@ -1932,6 +1944,12 @@
         "tonight": "I kveld: {name} kl. {time}",
         "today": "I dag: {meals}",
         "today_item": "{meal} {name} kl. {time}"
+      },
+      "subscription": {
+        "choose": "Kasse som vises",
+        "option_next": "{label} · neste kasse {date}",
+        "unsaved": "Lagre eller forkast endringene i denne kassen før du bytter kasse.",
+        "plan_elsewhere": "Endre størrelsen og leveringsdagen for denne kassen i HelloFresh-appen eller på nettsiden."
       }
     }
   }

@@ -548,16 +548,22 @@ class MealPlan:
     def _resolve_market_item(
         self, item_id: str, day: date, week_id: str | None, skip: tuple[str, str, str]
     ) -> tuple[HelloFreshWeek, HelloFreshMarketItem, int]:
-        """The box a Market item planned for ``day`` comes from, chosen as for a meal."""
+        """The box a Market item planned for ``day`` comes from, chosen as for a meal.
+
+        An add-on without a recipe id used to be known by its group's code (its ``sku``), which
+        every add-on of the group shares; it is known by its own index now. An id that names no
+        item is still taken as that old id, for an automation written with it: the first such
+        add-on bought.
+        """
         weeks = self._weeks()
         if week_id is not None:
             weeks = [week for week in weeks if week.week_id == week_id]
         first: tuple[HelloFreshWeek, HelloFreshMarketItem, int] | None = None
         for week in _candidate_weeks(weeks, day):
-            item = next(
-                (i for i in week.market_items if i.item_id == item_id and market_quantity(i) > 0),
-                None,
-            )
+            bought = [i for i in week.market_items if market_quantity(i) > 0]
+            item = next((i for i in bought if i.item_id == item_id), None)
+            if item is None and not any(i.item_id == item_id for i in week.market_items):
+                item = next((i for i in bought if not i.recipe_id and i.sku == item_id), None)
             if item is None:
                 continue
             if (item.group_type or "") in EXCLUDED_MARKET_GROUPS:

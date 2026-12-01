@@ -130,6 +130,11 @@ export class BoxStore {
     return Boolean(pending) && !L.selectionsEqual(pending, this.savedMarket(week));
   }
 
+  // Some week of `weeks` has edits not saved yet.
+  anyDirty(weeks) {
+    return (weeks || []).some((week) => this.dirty(week));
+  }
+
   dirty(week) {
     return this.mealsDirty(week) || this.marketDirty(week);
   }
@@ -266,6 +271,19 @@ export class BoxStore {
 
   clearDowngrade() {
     this.downgradedWeek = null;
+  }
+
+  // What a write to the week answered about its box: HelloFresh saved it smaller than the plan
+  // (the notice on the week), or not (any notice from an earlier save no longer holds).
+  _noteDowngrade(weekId, downgraded) {
+    if (downgraded) this.downgradedWeek = weekId;
+    else if (this.downgradedWeek === weekId) this.downgradedWeek = null;
+  }
+
+  // The card is done with this store (another account or subscription): no price it was about
+  // to ask for goes out.
+  dispose() {
+    for (const weekId of [...this._previewTimers.keys()]) this._cancelPreview(weekId);
   }
 
   // After a fetch: drop edits for weeks that vanished, keys the refreshed menu no longer has,
@@ -465,17 +483,19 @@ export class BoxStore {
     }
     card.setSaving(null);
     await card.reloadWeeks();
-    if (failed) card.toast(t("box.save_failed", { error: failed }), true);
-    else if (downgraded) {
-      this.downgradedWeek = week.week_id;
-      card.renderView();
-    } else {
-      const write = L.boxUndoWrite(week, before, { meals: mealsDirty, market: marketDirty });
-      const weekId = week.week_id;
-      card.toast(t("box.saved"), false, {
-        undo: write && card.weekUndo(weekId, () => this.restore(weekId, write, before)),
-      });
+    if (failed) {
+      card.toast(t("box.save_failed", { error: failed }), true);
+      return;
     }
+    // A box saved smaller than the plan is still a save: it says so on the week, and is undone
+    // like any other.
+    const weekId = week.week_id;
+    this._noteDowngrade(weekId, downgraded);
+    card.renderView();
+    const write = L.boxUndoWrite(week, before, { meals: mealsDirty, market: marketDirty });
+    card.toast(t("box.saved"), false, {
+      undo: write && card.weekUndo(weekId, () => this.restore(weekId, write, before)),
+    });
   }
 
   // What a save (or an undo) just wrote, shown as the saved box until a fetch that STARTED after
@@ -494,14 +514,18 @@ export class BoxStore {
     card.renderView();
     await nextFrame();
     let failed = null;
+    let downgraded = false;
     try {
-      await card.call(write.service, write.data);
+      const response = await card.call(write.service, write.data);
+      downgraded = Boolean(response && response.downgraded);
     } catch (err) {
       failed = (err && err.message) || String(err);
     }
     if (!failed) {
       this._commit(weekId, before.meals, before.market);
       card.broadcastDataChanged({ weekId });
+      // The box put back can be smaller than the plan, or no longer is.
+      this._noteDowngrade(weekId, downgraded);
     }
     card.setSaving(null);
     await card.reloadWeeks({ weekId });

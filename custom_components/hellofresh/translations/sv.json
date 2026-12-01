@@ -468,6 +468,10 @@
         "include_recipes": {
           "name": "Ta med recept",
           "description": "Om varje vecka returneras med sin meny: recepten, tilläggsprodukterna och menyns avsnitt och filter. Aktiverat som standard. Stäng av det för att få ett mycket mindre svar när bara leveransschemat, antalet valda rätter och beställningen behövs."
+        },
+        "subscription_id": {
+          "name": "Abonnemangs-ID",
+          "description": "Vilket abonnemang som ska visas när kontot har flera att växla mellan. Standard är huvudabonnemanget."
         }
       }
     },
@@ -804,6 +808,10 @@
         "config_entry_id": {
           "name": "Konfigurations-ID",
           "description": "Det HelloFresh-konto som åtgärden gäller när flera konton är konfigurerade."
+        },
+        "subscription_id": {
+          "name": "Abonnemangs-ID",
+          "description": "Vilket abonnemang som ska visas när kontot har flera att växla mellan. Standard är huvudabonnemanget."
         }
       }
     },
@@ -814,6 +822,10 @@
         "config_entry_id": {
           "name": "Konfigurations-ID",
           "description": "Det HelloFresh-konto som åtgärden gäller när flera konton är konfigurerade."
+        },
+        "subscription_id": {
+          "name": "Abonnemangs-ID",
+          "description": "Vilket abonnemang som ska visas när kontot har flera att växla mellan. Standard är huvudabonnemanget."
         }
       }
     },
@@ -1932,6 +1944,12 @@
         "tonight": "I kväll: {name} kl. {time}",
         "today": "I dag: {meals}",
         "today_item": "{meal} {name} kl. {time}"
+      },
+      "subscription": {
+        "choose": "Matkasse som visas",
+        "option_next": "{label} · nästa matkasse {date}",
+        "unsaved": "Spara eller ignorera ändringarna i den här matkassen innan du byter matkasse.",
+        "plan_elsewhere": "Ändra storlek och leveransdag för den här matkassen i HelloFresh-appen eller på webbplatsen."
       }
     }
   }

@@ -165,6 +165,11 @@ class HelloFreshCard extends HTMLElement {
     this._deliveryOptions = null;
     this._deliveryLoading = false;
     this._planOptions = null; // get_plan_options: {status, options, error} once asked for
+    // On an account with several subscriptions to switch between, the one this card asks to see
+    // (pinned by `subscription_id`, else the one last chosen in this browser) and the one
+    // Home Assistant answered for (the main one when the wish isn't a choice). Both null otherwise.
+    this._subscriptionPref = null;
+    this._subscriptionId = null;
     this._pantry = {};
     // Rendering: the markup last written to each region (compared before writing again), the
     // parts waiting for the next frame, the open sheet's dialog and where focus goes back to.
@@ -184,6 +189,7 @@ class HelloFreshCard extends HTMLElement {
     this._textLoaded = false;
     this.box = new Menu.BoxStore(this);
     this._onSyncWeek = (ev) => this._receiveSyncedWeek(ev);
+    this._onSubscription = (ev) => this._receiveSubscription(ev);
     this._onDataChanged = (ev) => this._receiveDataChanged(ev);
     this._onVisibility = () => this._onBecameVisible();
     this._onDocKeydown = (ev) => {
@@ -217,9 +223,24 @@ class HelloFreshCard extends HTMLElement {
     else if (views.includes(stored)) this._view = stored;
     else this._view = views[0];
     this._entityIds = null;
+    const pinned = this._config.subscription_id ? String(this._config.subscription_id) : null;
+    let pref = pinned || L.storageGet(L.subscriptionStorageKey(this._config)) || null;
+    // Another card's switch, kept in the browser, waits while this card holds edits or a write
+    // on the account it shows: switching drops them (_receiveSubscription waits the same way).
+    if (
+      before &&
+      !pinned &&
+      pref !== this._subscriptionPref &&
+      L.accountKey(before) === L.accountKey(this._config) &&
+      (this._busy || this.box.anyDirty(this._weeks))
+    ) {
+      pref = this._subscriptionPref;
+    }
+    const otherSubscription = before && pref !== this._subscriptionPref;
+    this._subscriptionPref = pref;
     // The sidebar panel (and Lovelace) hand a live card its new config. For another account,
-    // nothing of the old one may stay.
-    if (before && L.accountKey(before) !== L.accountKey(this._config)) this._resetAccount();
+    // or another subscription of it, nothing of the old one may stay.
+    if (before && (L.accountKey(before) !== L.accountKey(this._config) || otherSubscription)) this._resetAccount();
     this._render();
     if (!this._hass) return;
     if (!this._fetched) {
@@ -243,7 +264,8 @@ class HelloFreshCard extends HTMLElement {
     this._recoverTimer = null;
     if (this._sheetState) this.closeSheet();
     if (this._detail) this._detail.close();
-    clearTimeout(this.box._previewTimer);
+    // A price still due for the old account's draft would go out once the timer fires.
+    this.box.dispose();
     this.box = new Menu.BoxStore(this);
     this._views = {};
     this._renderedView = null;
@@ -257,6 +279,7 @@ class HelloFreshCard extends HTMLElement {
     this._deliveryOptions = null;
     this._deliveryLoading = false;
     this._planOptions = null;
+    this._subscriptionId = null;
     // An Undo still on offer would write the old account's change into the new one.
     if (this._toastState) this._clearToast();
     this._error = null;
@@ -343,6 +366,7 @@ class HelloFreshCard extends HTMLElement {
     this._offText = L.I18n.onChange(() => this._onTextChanged());
     window.addEventListener(L.WEEK_SYNC_EVENT, this._onSyncWeek);
     window.addEventListener(L.DATA_CHANGED_EVENT, this._onDataChanged);
+    window.addEventListener(L.SUBSCRIPTION_EVENT, this._onSubscription);
     document.addEventListener("visibilitychange", this._onVisibility);
     document.addEventListener("keydown", this._onDocKeydown);
     this._startTick();
@@ -358,6 +382,7 @@ class HelloFreshCard extends HTMLElement {
     this._offText = null;
     window.removeEventListener(L.WEEK_SYNC_EVENT, this._onSyncWeek);
     window.removeEventListener(L.DATA_CHANGED_EVENT, this._onDataChanged);
+    window.removeEventListener(L.SUBSCRIPTION_EVENT, this._onSubscription);
     document.removeEventListener("visibilitychange", this._onVisibility);
     document.removeEventListener("keydown", this._onDocKeydown);
     this._stopTick();
@@ -455,6 +480,27 @@ class HelloFreshCard extends HTMLElement {
 
   get selectedWeekId() {
     return this._weekId;
+  }
+
+  // The subscriptions this card can switch between (main first), [] when there aren't two.
+  get subscriptionChoices() {
+    const source = this._account || this._summary;
+    return (source && source.subscriptions) || [];
+  }
+
+  // The subscription the card shows on an account with several, else null.
+  get currentSubscriptionId() {
+    if (this._subscriptionId) return this._subscriptionId;
+    return (this._summary && this._summary.subscription_id) || null;
+  }
+
+  // The card shows a subscription other than the main one: what the plan's select entities
+  // change (they act on the main subscription) isn't this box's.
+  get showsOtherSubscription() {
+    const current = this.currentSubscriptionId;
+    const source = this._account || this._summary;
+    const main = source && source.main_subscription_id;
+    return Boolean(current && main && String(current) !== String(main));
   }
 
   get planOptions() {
@@ -596,8 +642,21 @@ class HelloFreshCard extends HTMLElement {
   }
 
   // A read shared with the other HelloFresh cards on the page (see L.sharedLoad).
+  // Shared with the other cards of the account that ask for the same subscription.
   _load(what, fresh, start) {
-    return L.sharedLoad(this._config, what, start, { fresh });
+    const key = this._subscriptionPref ? `${what}@${this._subscriptionPref}` : what;
+    return L.sharedLoad(this._config, key, start, { fresh });
+  }
+
+  // The subscription to ask the reads for: get_weeks and get_account_summary take the wish (and
+  // answer for the main subscription when it isn't a choice); the reads for one subscription's
+  // options take the one they answered for.
+  _subscriptionWish() {
+    return this._subscriptionPref ? { subscription_id: this._subscriptionPref } : {};
+  }
+
+  _subscriptionShown() {
+    return this._subscriptionId ? { subscription_id: this._subscriptionId } : {};
   }
 
   // Read everything the configured sections show.
@@ -655,19 +714,20 @@ class HelloFreshCard extends HTMLElement {
     let failed = null;
     try {
       let response = await this._load(only ? `week:${only}` : "weeks", fresh, () =>
-        this.call("get_weeks", only ? { week_id: only } : undefined)
+        this.call("get_weeks", { ...(only ? { week_id: only } : {}), ...this._subscriptionWish() })
       );
       // Every week with the id: two subscriptions share ISO week ids, and each is merged over
       // its own entry.
       const reread = only ? (response.weeks || []).filter((w) => w && w.week_id === only) : [];
       if (only && !reread.length && gen === this._dataGen) {
         // The week is no longer on the account; only the whole list says what is.
-        response = await this._load("weeks", true, () => this.call("get_weeks"));
+        response = await this._load("weeks", true, () => this.call("get_weeks", this._subscriptionWish()));
       }
       if (gen !== this._dataGen) return false;
       this._rawWeeks = reread.length ? reread.reduce((list, w) => L.mergeWeek(list, w), this._rawWeeks) : response.weeks || [];
-      this._weeks = L.browsableWeeks(this._rawWeeks);
       this._account = response.account || null;
+      this._subscriptionId = (this._account && this._account.subscription_id) || null;
+      this._weeks = L.browsableWeeks(L.weeksForSubscription(this._rawWeeks, this._account));
       this._error = null;
       this.box.reconcile(this._weeks, seq);
       for (const view of Object.values(this._views)) if (view.onData) view.onData();
@@ -749,7 +809,7 @@ class HelloFreshCard extends HTMLElement {
     let ok = false;
     const before = this._summary;
     try {
-      const summary = await this._load("summary", fresh, () => this.call("get_account_summary"));
+      const summary = await this._load("summary", fresh, () => this.call("get_account_summary", this._subscriptionWish()));
       if (gen !== this._dataGen) return;
       this._summary = summary;
       ok = true;
@@ -846,6 +906,56 @@ class HelloFreshCard extends HTMLElement {
       el.classList.toggle("hf-urgent", tone === "urgent");
       el.classList.toggle("hf-muted", tone !== "urgent");
     }
+  }
+
+  // ---- the subscription shown ------------------------------------------------------------
+  //
+  // An account with several subscriptions to switch between is shown one at a time, as
+  // HelloFresh's apps show it. Switching starts the card over for that subscription, the way
+  // another account does (_resetAccount): every week's edits, caches and Undo belong to the
+  // subscription they were made on. Unsaved edits are saved or discarded first.
+
+  selectSubscription(id) {
+    const wanted = id ? String(id) : null;
+    const current = this.currentSubscriptionId;
+    if (!wanted || wanted === String(current) || (this._config && this._config.subscription_id) || this._busy) {
+      this._resetSwitcher();
+      return;
+    }
+    if (this.box.anyDirty(this._weeks)) {
+      this.toast(t("subscription.unsaved"), true);
+      this._resetSwitcher();
+      return;
+    }
+    L.broadcastSubscription(this._config, wanted, this._instanceId);
+    this._showSubscription(wanted);
+  }
+
+  // A refused switch: the select goes back to the subscription shown. Its markup didn't change
+  // (only the control's own value did), so rendering the header again would leave it as chosen.
+  _resetSwitcher() {
+    const select = this._shell && this._shell.appbar.querySelector('[data-action="subscription"]');
+    if (select) select.value = String(this.currentSubscriptionId || "");
+  }
+
+  _showSubscription(id) {
+    this._subscriptionPref = id;
+    this._resetAccount();
+    this._render();
+    if (this._hass && this._config) {
+      this._fetched = true;
+      this.refresh({ quiet: false });
+    }
+  }
+
+  // Another card on the page switched this account's subscription: follow it, unless this one
+  // is pinned to a subscription or holds edits that would be lost.
+  _receiveSubscription(ev) {
+    const detail = (ev && ev.detail) || {};
+    if (detail.source === this._instanceId || !detail.id || !L.eventMatchesAccount(detail, this._config)) return;
+    if (this._config.subscription_id || String(detail.id) === this._subscriptionPref) return;
+    if (this._busy || this.box.anyDirty(this._weeks)) return;
+    this._showSubscription(String(detail.id));
   }
 
   // ---- cross-card sync -------------------------------------------------------------------
@@ -1126,7 +1236,7 @@ class HelloFreshCard extends HTMLElement {
     this._deliveryLoading = true;
     let byHandle = null;
     try {
-      const response = await this._load("delivery-options", false, () => this.call("get_delivery_options"));
+      const response = await this._load("delivery-options", false, () => this.call("get_delivery_options", this._subscriptionShown()));
       byHandle = {};
       for (const o of response.delivery_options || []) if (o && o.handle) byHandle[o.handle] = o;
     } catch (err) {
@@ -1150,7 +1260,7 @@ class HelloFreshCard extends HTMLElement {
     if (this.sheetKind === "servings") this.renderSheet();
     let next;
     try {
-      const response = await this._load("plan-options", false, () => this.call("get_plan_options"));
+      const response = await this._load("plan-options", false, () => this.call("get_plan_options", this._subscriptionShown()));
       next = { status: "ok", options: Array.isArray(response.options) ? response.options : [], error: null };
     } catch (err) {
       next = { status: "failed", options: null, error: (err && err.message) || String(err) };
@@ -1583,7 +1693,11 @@ class HelloFreshCard extends HTMLElement {
     card.addEventListener("click", (ev) => this._onClick(ev));
     card.addEventListener("keydown", (ev) => this._onKeydown(ev));
     card.addEventListener("input", (ev) => this._activeView().onInput && this._activeView().onInput(ev));
-    card.addEventListener("change", (ev) => this._activeView().onChange && this._activeView().onChange(ev));
+    card.addEventListener("change", (ev) => {
+      const switcher = ev.target && ev.target.closest && ev.target.closest('[data-action="subscription"]');
+      if (switcher) this.selectSubscription(switcher.value);
+      else if (this._activeView().onChange) this._activeView().onChange(ev);
+    });
     sheet.addEventListener("click", (ev) => {
       const wrap = sheet.querySelector(".hf-sheetwrap");
       if (ev.target === wrap || ev.target.closest("[data-close-sheet]")) {
@@ -1887,15 +2001,30 @@ class HelloFreshCard extends HTMLElement {
     const sub = L.cardSubtitle(this._summary, this._weeks);
     const menu = this._wantsMenuButton();
     this._menuShown = menu;
-    if (!menu && !logo && !title && cfg.views.length < 2) return "";
+    const switcher = this._renderSubscriptionSwitcher();
+    if (!menu && !logo && !title && !switcher && cfg.views.length < 2) return "";
     return `
       ${menu ? `<button class="hf-iconbtn hf-menubtn" data-action="sidebar" title="${ht("card.sidebar")}" aria-label="${ht("card.open_sidebar")}">${icon("mdi:menu")}</button>` : ""}
       ${logo ? `<img class="hf-logo" src="${esc(logo)}" alt="">` : ""}
       <div class="hf-apptitle">${title ? `<h1>${esc(title)}</h1>` : ""}${sub ? `<div class="hf-sub">${esc(sub)}</div>` : ""}</div>
       <div class="hf-appactions">
+        ${switcher}
         <button class="hf-iconbtn" data-action="refresh" title="${ht("common.refresh")}"
           aria-label="${ht("common.refresh")}">${icon("mdi:refresh")}</button>
       </div>`;
+  }
+
+  // Which of the account's subscriptions to show: only with two or more to switch between,
+  // and not on a card pinned to one.
+  _renderSubscriptionSwitcher() {
+    const choices = this._config.subscription_id ? [] : this.subscriptionChoices;
+    if (choices.length < 2) return "";
+    const current = String(this.currentSubscriptionId || "");
+    const options = L.subscriptionLabels(choices)
+      .map(([id, label]) => `<option value="${esc(id)}" ${id === current ? "selected" : ""}>${esc(label)}</option>`)
+      .join("");
+    return `<select class="hf-select hf-subselect" data-action="subscription" data-focus-key="subscription"
+      aria-label="${ht("subscription.choose")}" title="${ht("subscription.choose")}" ${this._busy ? "disabled" : ""}>${options}</select>`;
   }
 
   _renderTabs() {

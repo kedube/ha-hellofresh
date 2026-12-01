@@ -12,17 +12,20 @@ version heading and publishes it as the release's Highlights.
   every meal you picked. The card still shows a notice on that week, now saying just that rather
   than that fewer items were saved than you picked, and `select_meals` / `select_market_items`
   still return `{"downgraded": true}`. No persistent notification is created and nothing is
-  logged as a warning, since the change follows from your own edit.
+  logged as a warning, since the change follows from your own edit. Such a save now offers Undo
+  like any other, which it used to leave out, and the notice goes once the week is saved back to
+  your plan's size, by Undo too.
 - **With two subscriptions, a change reaches the box you made it on.** Two subscriptions have a
   box in the same week, under the same week id, and every change to a week went to the first
   subscription's box: skipping the second subscription's box skipped the first one's delivery.
-  The card now says whose box it is, and `select_meals`, `select_market_items`,
-  `preview_meal_price`, `change_week_servings`, `skip_week`, `unskip_week` and
-  `reschedule_week` take an optional `subscription_id`.
+  The card now sends each change with its box's subscription, and `select_meals`,
+  `select_market_items`, `preview_meal_price`, `change_week_servings`, `skip_week`,
+  `unskip_week` and `reschedule_week` take an optional `subscription_id`.
 - **Changing the number of people back right away is saved.** HelloFresh's read can show the old
   box for a moment after a change, so changing 2 people to 4 and straight back to 2 answered
   "already 2" and left the box for 4. A meal change made in that moment put the old number of
-  people back too. The box just written now counts over a read that doesn't show it yet.
+  people back too. The box just written now counts over a read that doesn't show it yet, and
+  only until a read does: a box changed in the HelloFresh app after that is kept.
 - **One meal at 2 can be saved as a box.** A meal at 2 fills two of the box's meals, as
   HelloFresh counts it, so one meal doubled is the smallest box. The card counted distinct meals
   and refused to save or undo it; its "2 of 3 meals" line and resize notes now count the same
@@ -30,11 +33,29 @@ version heading and publishes it as the release's Highlights.
 - **A Market save never drops a meal.** A chosen meal HelloFresh gave without its course index
   was left out of a Market-only save, which removed it and made the box smaller. The save is
   refused instead.
+- **More than one box on one account: a switcher in the header.** With two or more
+  subscriptions to switch between, the card names each box by its plan and size and shows one
+  at a time, as HelloFresh's apps do. It counts them the way the apps do: no seasonal box, nothing
+  cancelled or blocked, and a delivery coming. A seasonal box shows with whichever box is shown,
+  and is known by its tag or by a name like the apps' seasonal boxes (`seasonal-…`,
+  `thanksgiving-…`). The next delivery, its billed total and the weekly discount are the shown
+  box's own. It opens on the main box; your choice is kept in the browser, and the other
+  HelloFresh cards on the page follow it, except one holding unsaved changes, which keeps its
+  box and the changes. `subscription_id` in a card's YAML pins it to one box. For a box other
+  than the main one, Plan settings says to change its size and delivery day at HelloFresh, since
+  the select entities change the main box. `get_weeks`, `get_account_summary` and
+  `get_delivery_options` take an optional `subscription_id`.
 - **Two Market add-ons without a recipe id stay apart.** Both took their group's code as their
   id, so choosing the second ordered the first. One without a recipe id is now keyed by its own
-  index.
+  index. Planning a meal with the old id, as an automation written before might, still finds the
+  add-on.
 
 ### Your data
+- **The main subscription is the one HelloFresh's apps would show.** The first subscription
+  HelloFresh listed was taken as the main one, so a seasonal box listed first became what the
+  sensors, the skip switch and the plan selects followed. A Thanksgiving or Christmas box is a
+  subscription of its own. A cancelled plan listed first did the same. The main subscription is
+  now a meal kit that isn't cancelled.
 - **A payment's date is the day where you are.** HelloFresh stamps a charge in its own time
   zone, and its date was read there, so a charge near midnight could show on the neighbouring
   day.
@@ -49,6 +70,8 @@ version heading and publishes it as the release's Highlights.
   fewer than 2 meals, an unknown recipe or Market item, a quantity over an item's limit, a
   missing delivery option or plan, an unknown subscription or a malformed menu filter is now a
   validation error, as an unknown number of people already was, instead of a general error.
+- **A subscription id can be written as a number.** Unquoted in YAML, `subscription_id` is a
+  number, which the services refused. It is now taken as the same id.
 
 ## 4.28 — 2026-11-22
 ### Sign-in and connection

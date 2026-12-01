@@ -49,9 +49,12 @@ export const {
   eventMatchesAccount,
   broadcastWeek,
   broadcastDataChanged,
+  broadcastSubscription,
+  subscriptionStorageKey,
   refetchIntervalMs,
   WEEK_SYNC_EVENT,
   DATA_CHANGED_EVENT,
+  SUBSCRIPTION_EVENT,
 } = shared;
 
 // ---- limits ------------------------------------------------------------------------------
@@ -2061,6 +2064,39 @@ export function weekRef(week) {
   const ref = { week_id: week.week_id };
   if (week.subscription_id != null && week.subscription_id !== "") ref.subscription_id = String(week.subscription_id);
   return ref;
+}
+
+// The weeks a card shows when its account has several subscriptions to switch between
+// (`account` from get_weeks names the chosen one and the choices): the chosen subscription's,
+// and those of subscriptions that aren't choices (a seasonal box, a cancelled plan's history),
+// which no other choice shows. Every week otherwise.
+export function weeksForSubscription(weeks, account) {
+  const chosen = account && account.subscription_id != null ? String(account.subscription_id) : null;
+  if (!chosen) return weeks || [];
+  const choices = new Set(((account && account.subscriptions) || []).map((c) => String(c.subscription_id)));
+  return (weeks || []).filter((week) => {
+    const sub = week.subscription_id == null || week.subscription_id === "" ? null : String(week.subscription_id);
+    return sub === null || sub === chosen || !choices.has(sub);
+  });
+}
+
+// What each choice in the subscription switcher reads, as [subscription id, label]: its plan and
+// size ("Classic · 3 meals for 2 people"), with its next delivery added where two would read the
+// same.
+export function subscriptionLabels(choices) {
+  const list = choices || [];
+  const base = list.map((c) => {
+    const size =
+      c.meals && c.servings ? t("card.plan_size", { count: c.meals, people: t("card.people", { count: c.servings }) }) : "";
+    return [c.name, size].filter(Boolean).join(" · ") || String(c.subscription_id);
+  });
+  const seen = new Map();
+  for (const label of base) seen.set(label, (seen.get(label) || 0) + 1);
+  return list.map((c, i) => {
+    const repeated = seen.get(base[i]) > 1 && c.next_delivery;
+    const label = repeated ? t("subscription.option_next", { label: base[i], date: fmtDate(c.next_delivery) }) : base[i];
+    return [String(c.subscription_id), label];
+  });
 }
 
 // ---- one request for several cards ----

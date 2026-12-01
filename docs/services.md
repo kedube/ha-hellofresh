@@ -17,7 +17,26 @@ An account with two subscriptions has two boxes for the same week, under the sam
 services for one week (`select_meals`, `select_market_items`, `preview_meal_price`,
 `change_week_servings`, `skip_week`, `unskip_week` and `reschedule_week`) take an optional
 `subscription_id` saying whose box it is; every week from `get_weeks` carries its own. Without it
-they act on the primary subscription's box.
+they act on the main subscription's box. The main subscription is chosen as HelloFresh's apps
+choose it: a meal kit that isn't cancelled, never a seasonal box (a Thanksgiving or Christmas box
+is a subscription of its own) or a cancelled plan.
+
+An account with two or more subscriptions to switch between (again as the apps count them: not
+seasonal, not cancelled or blocked, and with a delivery coming) is shown one at a time by the
+[HelloFresh card](dashboard.md#in-the-sidebar). A seasonal box is one whose product family is
+tagged seasonal, or whose handle names it the way the apps name their seasonal boxes
+(`seasonal-thanksgiving-turkey-2023`, `thanksgiving-menu`, `mothersday-brunch`).
+`get_weeks`, `get_account_summary` and `get_delivery_options` take an optional
+`subscription_id` for that, and answer for the main one when it isn't one of them. The box's own
+values answer for it: its next delivery and counts, the next delivery's billed total, discount
+and order, and the next box's weekly discount, with a seasonal box's deliveries counted alongside,
+as the card lists them. The plan's price and the next box's price breakdown are worked out for
+the main subscription only, so they are `null` for another box. The account's own values (credit,
+boxes received, the card on file and its payment problems) are the whole account's. The responses
+say `subscription_id` (the one answered for, `null` on any other account), `subscriptions` (the
+ones to switch between: `subscription_id`, `name`, `meals`, `servings`, `next_delivery` and
+`main`, true for the account's main subscription; empty with fewer than two) and
+`main_subscription_id`. A `subscription_id` written as a number in YAML is the same id.
 
 Every Home Assistant user can call these services, not only administrators, and that includes the
 ones that change what HelloFresh bills you (`change_plan`, `change_week_servings`, `select_meals`,
@@ -104,7 +123,7 @@ change the recurring delivery day and time slot (`delivery_option`; affects all 
 
 ### `hellofresh.get_delivery_options`
 
-**Returns a response.** The plan's selectable delivery days (weekday, name, price, and which is the current default) — the full delivery-day picker the website uses, a richer superset of the per-week reschedule options. Read-only.
+**Returns a response.** The plan's selectable delivery days (weekday, name, price, and which is the current default) — the full delivery-day picker the website uses, a richer superset of the per-week reschedule options. Takes an optional `subscription_id` (the main subscription's otherwise). Read-only.
 
 ### `hellofresh.get_delivery_tracking`
 

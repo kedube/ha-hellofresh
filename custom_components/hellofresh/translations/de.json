@@ -468,6 +468,10 @@
         "include_recipes": {
           "name": "Rezepte einschließen",
           "description": "Ob jede Woche mit ihrem Menü geliefert wird: den Rezepten, den Markt-Artikeln sowie den Bereichen und Filtern des Menüs. Standardmäßig eingeschaltet. Ausschalten für eine deutlich kleinere Antwort, wenn nur der Lieferplan, die Anzahl gewählter Gerichte und die Bestellung gebraucht werden."
+        },
+        "subscription_id": {
+          "name": "Abo-ID",
+          "description": "Welches Abo gezeigt werden soll, wenn das Konto mehrere hat, zwischen denen man wechseln kann. Standard ist das Hauptabo."
         }
       }
     },
@@ -804,6 +808,10 @@
         "config_entry_id": {
           "name": "Konfigurationseintrags-ID",
           "description": "Der HelloFresh-Kontoeintrag, auf den sich die Aktion bezieht, wenn mehrere Konten eingerichtet sind."
+        },
+        "subscription_id": {
+          "name": "Abo-ID",
+          "description": "Welches Abo gezeigt werden soll, wenn das Konto mehrere hat, zwischen denen man wechseln kann. Standard ist das Hauptabo."
         }
       }
     },
@@ -814,6 +822,10 @@
         "config_entry_id": {
           "name": "Konfigurationseintrags-ID",
           "description": "Der HelloFresh-Kontoeintrag, auf den sich die Aktion bezieht, wenn mehrere Konten eingerichtet sind."
+        },
+        "subscription_id": {
+          "name": "Abo-ID",
+          "description": "Welches Abo gezeigt werden soll, wenn das Konto mehrere hat, zwischen denen man wechseln kann. Standard ist das Hauptabo."
         }
       }
     },
@@ -1932,6 +1944,12 @@
         "tonight": "Heute Abend: {name} um {time}",
         "today": "Heute: {meals}",
         "today_item": "{meal} {name} um {time}"
+      },
+      "subscription": {
+        "choose": "Angezeigte Box",
+        "option_next": "{label} · nächste Box {date}",
+        "unsaved": "Speichere oder verwirf die Änderungen an dieser Box, bevor du die Box wechselst.",
+        "plan_elsewhere": "Boxgröße und Liefertag dieser Box änderst du in der HelloFresh-App oder auf der Website."
       }
     }
   }

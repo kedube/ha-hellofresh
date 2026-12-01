@@ -172,6 +172,116 @@ await check("one meal at 2 is the smallest box: it fills two of the box's meals 
   await page.close();
 });
 
+await check("two boxes: the header switches between them, each with its own weeks, writes and plan", async () => {
+  const page = await open({ view: "menu", scenario: "two-boxes" });
+  const state = () =>
+    page.evaluate(() => {
+      const card = window.__card;
+      const select = card.shadowRoot.querySelector('[data-action="subscription"]');
+      return {
+        options: select ? [...select.options].map((o) => [o.value, o.textContent]) : null,
+        chosen: select && select.value,
+        subs: [...new Set((card.weeks || []).map((w) => w.subscription_id))],
+      };
+    });
+  const choose = (id) =>
+    page.evaluate((value) => {
+      const select = window.__card.shadowRoot.querySelector('[data-action="subscription"]');
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    }, id);
+
+  let now = await state();
+  assert(now.options && now.options.length === 2 && now.chosen === "sub-1" && now.subs.join() === "sub-1", JSON.stringify(now));
+  assert(
+    /^Classic Box · 3 meals for 2 people/.test(now.options[0][1]) && /^Veggie Box · 2 meals for 4 people/.test(now.options[1][1]),
+    JSON.stringify(now.options)
+  );
+
+  await choose("sub-2");
+  await sleep(1500);
+  now = await state();
+  assert(now.chosen === "sub-2" && now.subs.join() === "sub-2", `after switching: ${JSON.stringify(now)}`);
+  const reads = (await calls(page, "hellofresh.get_weeks")).map((c) => c.data.subscription_id);
+  assert(reads[reads.length - 1] === "sub-2", `get_weeks asked for: ${JSON.stringify(reads)}`);
+  assert((await page.evaluate(() => localStorage.getItem("hellofresh:subscription:default"))) === "sub-2", "the choice is kept");
+
+  // A write goes to the Veggie Box's own week.
+  await page.evaluate(() => window.__card.toggleSkip(window.__card.selectedWeek()));
+  await sleep(900);
+  const skips = await calls(page, "hellofresh.skip_week");
+  assert(skips.length === 1 && skips[0].data.subscription_id === "sub-2", JSON.stringify(skips));
+
+  // Unsaved edits are saved or discarded before switching.
+  await click(page, '[data-action="nav"][data-view="menu"]', 600);
+  const editable = await page.evaluate(() => {
+    const card = window.__card;
+    const open = card.weeks.find((w) => w.is_editable && !w.is_skipped);
+    if (open) card.navigate("menu", { weekId: open.week_id });
+    return Boolean(open);
+  });
+  assert(editable, "an open week to edit");
+  await sleep(600);
+  await click(page, '.hf-tile:not(.selected) [data-action="add"]');
+  await choose("sub-1");
+  await sleep(600);
+  now = await state();
+  const toast = await page.evaluate(() => window.__card.shadowRoot.querySelector(".hf-toast")?.textContent || "");
+  assert(now.chosen === "sub-2" && /Save or discard/.test(toast), `with an edit: ${JSON.stringify(now)} ${toast}`);
+  await click(page, '[data-action="box-discard"]');
+
+  // The plan's selects change the main box, so the Veggie Box's plan is changed at HelloFresh.
+  await click(page, '[data-action="nav"][data-view="account"]', 900);
+  const account = await text(page, ".js-main");
+  assert(/Change this box's size and delivery day/.test(account) && /Veggie Box/.test(account), account.slice(0, 300));
+  await page.close();
+});
+
+await check("two boxes: another card's switch waits while this one holds unsaved edits", async () => {
+  // A card that ignored the switch (it had edits) reads the choice from the browser the next
+  // time Home Assistant hands it its config, as the sidebar panel does: that must not drop them.
+  const page = await open({ view: "menu", scenario: "two-boxes" });
+  const reconfigure = () =>
+    page.evaluate(() => {
+      localStorage.setItem("hellofresh:subscription:default", "sub-2");
+      window.__card.setConfig({ ...window.__card._config });
+    });
+  const state = () =>
+    page.evaluate(() => {
+      const card = window.__card;
+      return {
+        subs: [...new Set((card.weeks || []).map((w) => w.subscription_id))],
+        dirty: card.box.anyDirty(card.weeks),
+      };
+    });
+  await page.evaluate(() => {
+    const card = window.__card;
+    const open = card.weeks.find((w) => w.is_editable && !w.is_skipped);
+    if (open) card.navigate("menu", { weekId: open.week_id });
+  });
+  await sleep(600);
+  await click(page, '.hf-tile:not(.selected) [data-action="add"]');
+  await reconfigure();
+  await sleep(1200);
+  let now = await state();
+  assert(now.subs.join() === "sub-1" && now.dirty, `with an edit: ${JSON.stringify(now)}`);
+
+  await click(page, '[data-action="box-discard"]');
+  await reconfigure();
+  await sleep(1500);
+  now = await state();
+  assert(now.subs.join() === "sub-2" && !now.dirty, `once discarded: ${JSON.stringify(now)}`);
+  await page.close();
+});
+
+await check("one box: no switcher, and nothing asks for a subscription", async () => {
+  const page = await open({ view: "menu" });
+  assert(!(await q(page, '[data-action="subscription"]')), "no switcher");
+  const asked = (await calls(page, "hellofresh.get_weeks")).filter((c) => c.data.subscription_id);
+  assert(asked.length === 0, JSON.stringify(asked));
+  await page.close();
+});
+
 await check("pending edits survive switching tabs and weeks", async () => {
   const page = await open({ view: "menu" });
   await click(page, '.hf-tile:not(.selected) [data-action="add"]');

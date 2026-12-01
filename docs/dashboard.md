@@ -33,6 +33,13 @@ for every user of your Home Assistant, like any dashboard.
 
 - **More than one HelloFresh account?** Each gets its own sidebar entry, named after its
   integration entry (rename the entry to rename it) and pinned to that account.
+- **More than one box on one account?** With two or more subscriptions to switch between, the
+  header has a switcher naming each box by its plan and size ("Classic · 3 meals for 2 people"),
+  and the card shows one box at a time, as HelloFresh's apps do. It opens on the main box. Your
+  choice is kept in the browser, and the other HelloFresh cards on the page follow it, except one
+  holding unsaved changes, which keeps its box. Save or discard a box's changes before switching.
+  A seasonal box (Thanksgiving, Christmas) isn't one to switch between, as in the apps: its
+  deliveries show alongside whichever box is shown, and count in its next delivery.
 - **Don't want it?** Turn off **Show HelloFresh in the sidebar** in the integration's
   [options](../README.md#options); the entry disappears straight away. You can still put the card
   on any dashboard.
@@ -75,8 +82,9 @@ views:
 | `recipes_collection` | Top rated | The category slug Recipes opens on, e.g. `chicken-recipes`. |
 | `spending_months` | `12` | Months in the spending chart (1–24). |
 | `config_entry_id` | — | **Only with more than one HelloFresh account**: which one the card shows. |
+| `subscription_id` | — | **Only with several subscriptions to switch between**: which box the card always shows, with no switcher. In YAML only. |
 
-Every option is also in the card's visual editor.
+Every option except `subscription_id` is also in the card's visual editor.
 
 **Focused ("breakout") cards.** With a single entry in `views` the tab bar disappears and the card
 is just that section — a recipe browser on a kitchen tablet, say:
@@ -261,8 +269,9 @@ through `hellofresh.select_market_items`, and both together through `select_meal
 never be undone by the Market write that follows it. **Review** opens the whole box: every meal and
 extra with what's new, changed or removed, the price breakdown, and Save / Discard. Choosing more
 or fewer meals than your plan resizes that week's box (minimum two; a meal at 2 counts as two),
-and the bar says so. After saving fewer meals than your plan has, a notice that the week's box is
-smaller stays on that week until you dismiss it.
+and the bar says so. When a save (or its Undo) leaves the week with fewer meals than your plan
+has, a notice on the week says its box is smaller, until you dismiss it, open another week, or
+save the week back to your plan's size. The save offers Undo either way.
 
 Pending changes survive switching tabs and weeks, and the card's own background refreshes — they are
 only dropped when saved, discarded, or no longer possible (the deadline passed).
@@ -345,7 +354,9 @@ your home's clock.
   they change every future box and the bill; while a change is on its way the control shows it
   and neither takes another; the change offers [Undo](#your-box-the-box-bar-and-saving)); the
   **Meal presets** reference; and **Integration status** (token health, write actions, payload
-  checks, and a **Refresh from HelloFresh** button).
+  checks, and a **Refresh from HelloFresh** button). The select entities change the main box's
+  plan, so for any other box Plan settings says to change its size and delivery day in the
+  HelloFresh app or on the website.
 - **Food preferences** — the food profile HelloFresh uses to pick meals for you, with the site's
   own rules: proteins follow the diet, Like / Dislike weights, up to three personal goals, at least
   one cooking style, "None" where allowed, household size, completion prompts, and Save / Reset.

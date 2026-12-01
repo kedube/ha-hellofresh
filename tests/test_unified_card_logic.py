@@ -1290,6 +1290,54 @@ def test_a_box_is_sized_by_its_meals_counts_as_hellofresh_does() -> None:
     }
 
 
+def test_a_card_showing_one_subscription_keeps_its_weeks_and_those_no_choice_shows() -> None:
+    """With two boxes to switch between, the chosen one's weeks; a seasonal box's and a
+    cancelled plan's (not choices) stay, since no other choice shows them. Without a chosen
+    subscription, every week."""
+    body = """
+      const weeks = [
+        { ...week("W1", 1), subscription_id: "a" },
+        { ...week("W1", 1), subscription_id: "b" },
+        { ...week("W2", 2), subscription_id: "seasonal" },
+        { ...week("W0", -1), subscription_id: null },
+      ];
+      const account = { subscription_id: "b", subscriptions: [{ subscription_id: "a" }, { subscription_id: "b" }] };
+      return {
+        chosen: L.weeksForSubscription(weeks, account).map((w) => w.subscription_id),
+        whole: L.weeksForSubscription(weeks, { subscriptions: [] }).length,
+        none: L.weeksForSubscription(weeks, null).length,
+      };
+    """
+    assert _run(body) == {"chosen": ["b", "seasonal", None], "whole": 4, "none": 4}
+
+
+def test_the_switcher_names_each_box_by_its_plan_and_size() -> None:
+    """Two boxes that read the same are told apart by their next delivery."""
+    body = """
+      return {
+        two: L.subscriptionLabels([
+          { subscription_id: 1, name: "Classic", meals: 3, servings: 2 },
+          { subscription_id: 2, name: "Veggie", meals: 2, servings: 4 },
+        ]),
+        same: L.subscriptionLabels([
+          { subscription_id: "a", name: "Classic", meals: 3, servings: 2, next_delivery: "2026-12-07" },
+          { subscription_id: "b", name: "Classic", meals: 3, servings: 2, next_delivery: "2026-12-09" },
+        ]).map(([, label]) => label.replace(/\\s+/g, " ")),
+        bare: L.subscriptionLabels([{ subscription_id: "x" }]),
+      };
+    """
+    out = _run(body)
+    assert out["two"] == [
+        ["1", "Classic · 3 meals for 2 people"],
+        ["2", "Veggie · 2 meals for 4 people"],
+    ]
+    assert all(
+        label.startswith("Classic · 3 meals for 2 people · next box ") for label in out["same"]
+    )
+    assert out["same"][0] != out["same"][1]
+    assert out["bare"] == [["x", "x"]]
+
+
 def test_cards_share_one_request_unless_something_changed_since_it_began() -> None:
     """Three cards loading the same account at the same moment are one request. A read that
     began before a write (or before a change seen in Home Assistant) is never joined: its answer

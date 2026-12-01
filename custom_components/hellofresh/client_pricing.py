@@ -16,7 +16,7 @@ import logging
 from time import monotonic
 from typing import Any
 
-from .client_core import _ClientCore, _dict_at
+from .client_core import _ClientCore, _dict_at, _refuse_unusable_recipes
 from .const import api_country_code
 from .models import (
     HelloFreshAccountData,
@@ -66,10 +66,14 @@ class PricingClientMixin(_ClientCore):
         by_id = {recipe.recipe_id: recipe for recipe in week.recipes}
         course_quantities: dict[int, int] = {}
         unknown: list[str] = []
+        unindexed: list[str] = []
         for recipe_id in recipe_ids:
             recipe = by_id.get(str(recipe_id))
-            if recipe is None or recipe.course_index is None:
+            if recipe is None:
                 unknown.append(str(recipe_id))
+                continue
+            if recipe.course_index is None:
+                unindexed.append(str(recipe_id))
                 continue
             requested = (quantities or {}).get(str(recipe_id))
             if requested is None:
@@ -77,11 +81,7 @@ class PricingClientMixin(_ClientCore):
                 # so the price shown is the price of the box the same call would save.
                 requested = (recipe.selected_quantity or 1) if recipe.is_selected else 1
             course_quantities[recipe.course_index] = max(1, int(requested))
-        if unknown:
-            raise HelloFreshInvalidRequestError(
-                f"Unknown recipes for week {week_id} (or missing a course index): "
-                f"{', '.join(sorted(unknown))}"
-            )
+        _refuse_unusable_recipes(week_id, unknown, unindexed)
         if not course_quantities:
             raise HelloFreshInvalidRequestError("No recipes were provided to price")
 

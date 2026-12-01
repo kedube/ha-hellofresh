@@ -31,13 +31,18 @@ class DeliveryClientMixin(_ClientCore):
         self,
         subscription: HelloFreshSubscription | None = None,
         num_deliveries: int = 7,
+        *,
+        subscription_id: str | None = None,
     ) -> list[HelloFreshDeliveryOption]:
         """Return the plan's selectable delivery days (``/gw/api/delivery_dates_options``).
 
         Richer than a week's ``availableOneOffOptions``: each option carries the weekday name,
         number, price, and default flag — enough for a full delivery-day picker. The plan
-        ``family`` and delivery ``zip`` are read from the (primary) subscription payload.
+        ``family`` and delivery ``zip`` are read from the subscription payload: ``subscription``,
+        else the one ``subscription_id`` names, else the primary one.
         """
+        if subscription is None and subscription_id is not None:
+            subscription = await self._async_resolve_subscription(subscription_id)
         if subscription is None:
             subscriptions = self._cached_subscriptions or await self._async_get_subscriptions()
             subscription = subscriptions[0] if subscriptions else None

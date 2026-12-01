@@ -468,6 +468,10 @@
         "include_recipes": {
           "name": "Inclure les recettes",
           "description": "Indique si chaque semaine est renvoyée avec son menu : les recettes, les Extras, ainsi que les rubriques et les filtres du menu. Activé par défaut. Désactivez-le pour obtenir une réponse bien plus légère lorsque seuls le calendrier, le nombre de repas choisis et la commande sont utiles."
+        },
+        "subscription_id": {
+          "name": "Identifiant d'abonnement",
+          "description": "L'abonnement à afficher lorsque le compte en a plusieurs entre lesquels passer. Par défaut, l'abonnement principal."
         }
       }
     },
@@ -804,6 +808,10 @@
         "config_entry_id": {
           "name": "Identifiant de configuration",
           "description": "L'entrée de compte HelloFresh concernée lorsque plusieurs comptes sont configurés."
+        },
+        "subscription_id": {
+          "name": "Identifiant d'abonnement",
+          "description": "L'abonnement à afficher lorsque le compte en a plusieurs entre lesquels passer. Par défaut, l'abonnement principal."
         }
       }
     },
@@ -814,6 +822,10 @@
         "config_entry_id": {
           "name": "Identifiant de configuration",
           "description": "L'entrée de compte HelloFresh concernée lorsque plusieurs comptes sont configurés."
+        },
+        "subscription_id": {
+          "name": "Identifiant d'abonnement",
+          "description": "L'abonnement à afficher lorsque le compte en a plusieurs entre lesquels passer. Par défaut, l'abonnement principal."
         }
       }
     },
@@ -1932,6 +1944,12 @@
         "tonight": "Ce soir : {name} à {time}",
         "today": "Aujourd'hui : {meals}",
         "today_item": "{meal} {name} à {time}"
+      },
+      "subscription": {
+        "choose": "Box à afficher",
+        "option_next": "{label} · prochaine box {date}",
+        "unsaved": "Enregistrez ou annulez les modifications de cette box avant de changer de box.",
+        "plan_elsewhere": "Modifiez la taille et le jour de livraison de cette box dans l'application HelloFresh ou sur le site."
       }
     }
   }

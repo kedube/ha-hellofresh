@@ -21,7 +21,9 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.util import dt as dt_util
 import pytest
+import voluptuous as vol
 
+from custom_components.hellofresh import services as services_module
 from custom_components.hellofresh.api import (
     HelloFreshAccountData,
     HelloFreshAuthError,
@@ -31,7 +33,7 @@ from custom_components.hellofresh.api import (
     HelloFreshSubscription,
     HelloFreshWeek,
 )
-from custom_components.hellofresh.const import ATTR_CONFIG_ENTRY_ID, DOMAIN
+from custom_components.hellofresh.const import ATTR_CONFIG_ENTRY_ID, ATTR_SUBSCRIPTION_ID, DOMAIN
 from custom_components.hellofresh.coordinator import HelloFreshDataUpdateCoordinator
 from custom_components.hellofresh.models import HelloFreshNotImplementedError
 from custom_components.hellofresh.parsers import local_today
@@ -769,3 +771,34 @@ def test_registration_is_idempotent() -> None:
 
     assert first.keys() == second.keys()
     assert all(first[name] is second[name] for name in first)
+
+
+def test_a_subscription_id_written_as_a_number_is_the_same_id() -> None:
+    """Unquoted in YAML, an id is a number. Every service that takes a subscription_id takes it
+    the same way, and an empty one names no subscription."""
+    hass = _hass({"entry1": _coordinator("entry1")})
+    schemas: dict = {}
+    hass.services.async_register = lambda _d, name, _h, schema=None, **_kw: schemas.__setitem__(
+        name, schema
+    )
+    async_register_services(hass)
+
+    assert schemas["skip_week"]({"week_id": "2026-W50", "subscription_id": 1000002}) == {
+        "week_id": "2026-W50",
+        "subscription_id": "1000002",
+    }
+    assert schemas["get_weeks"]({"subscription_id": 1000002})["subscription_id"] == "1000002"
+    with pytest.raises(vol.Invalid):
+        schemas["get_account_summary"]({"subscription_id": ""})
+    takes_it = [
+        spec.name
+        for spec in SERVICES
+        if any(getattr(marker, "schema", None) == ATTR_SUBSCRIPTION_ID for marker in spec.fields)
+    ]
+    assert {"skip_week", "get_weeks", "get_account_summary", "change_plan"} <= set(takes_it)
+    for name in takes_it:
+        spec = next(spec for spec in SERVICES if spec.name == name)
+        validator = next(
+            value for marker, value in spec.fields.items() if marker.schema == ATTR_SUBSCRIPTION_ID
+        )
+        assert validator is services_module._SUBSCRIPTION_ID, name

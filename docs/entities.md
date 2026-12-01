@@ -11,6 +11,10 @@ A few conventions used in the tables:
 - **Entity ID prefix.** Because entities use `has_entity_name`, the real IDs are prefixed from your config-entry title — a "HelloFresh (US)" account produces `sensor.hellofresh_us_next_delivery_date`, etc. The tables show the suffix only; substitute your own prefix.
 - **Device class.** Where noted (`Date`, `Timestamp`, monetary), Home Assistant formats and graphs the value accordingly. Sensors without a noted device class are plain strings or numbers.
 - **`None` / unavailable.** Many sensors report `None` (shown as *Unknown* in the UI) when the underlying field isn't set for your account or region — e.g. no holiday shift, no tracked shipment. This is normal, not an error. A few sensors where "empty" is a definite *"there isn't one"* rather than missing data instead show the literal **`None`** so the dashboard reads clearly: **Next skipped week**, **Next delivery coupon**, and **Holiday delivery message**.
+- **Several subscriptions.** Where a description says "the primary subscription", that is the
+  account's main one, chosen as HelloFresh's apps choose it: a meal kit that isn't cancelled,
+  never a seasonal box (a Thanksgiving or Christmas box is a subscription of its own) or a
+  cancelled plan. The skip switch and the box size and delivery day selects act on it too.
 - **Attributes vs. state.** The state is the single headline value; richer context (the full week, order, subscription, or tracking object) is exposed as entity **attributes**. Full per-week recipe lists are deliberately kept out of attributes (recorder size limit) and are read on demand via `hellofresh.get_weeks` — see [Recorder attribute sizes](../README.md#recorder-attribute-sizes). Personal and bulky attributes are not kept in the history — see [Privacy](#privacy).
 
 **Deliveries & orders**

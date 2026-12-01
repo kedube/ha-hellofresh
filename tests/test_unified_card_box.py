@@ -15,7 +15,10 @@ through a handful of methods), covering what a regression would silently break:
   extras-only change adds or takes off;
 * that a save's Undo writes the old box back (one ``select_meals`` with its Market quantities, or
   ``select_market_items`` for extras alone) through the saving state, and is offered only when it
-  can work: not for an old box below the minimum, past the deadline, after a failed save, or twice.
+  can work: not for an old box below the minimum, past the deadline, after a failed save, or twice;
+* that a box saved smaller than the plan says so on its week and is undone like any other, and
+  that the notice follows what each save and Undo answer;
+* that a store the card is done with asks for no more prices.
 """
 
 from __future__ import annotations
@@ -296,6 +299,83 @@ def test_a_downgrade_is_remembered_for_that_week() -> None:
       return box.downgradedWeek;
     """
     assert _run(body) == "2026-W41"
+
+
+# Each write's answer in turn: whether HelloFresh saved the week smaller than the plan.
+ANSWERS = """
+function answering(card, ...downgrades) {
+  card.call = async (service, data) => {
+    card.calls.push([service, JSON.parse(JSON.stringify(data))]);
+    return { downgraded: downgrades.shift() || false };
+  };
+  return card;
+}
+"""
+
+
+def test_a_box_saved_smaller_than_the_plan_says_so_and_can_be_undone() -> None:
+    """2 meals on a 3-meal plan: the week's notice, and the save's Undo like any other save's.
+    The Undo puts the 3 meals back, a full box, and the notice goes with it."""
+    body = (
+        ANSWERS
+        + """
+      const week = makeWeek();
+      const card = answering(makeCard([week]), true, false);
+      const box = new M.BoxStore(card);
+      box.changeMeal(week, week.recipes[2], -1);
+      await box.save(week);
+      const saved = { notice: box.downgradedWeek, toast: card.toasts.at(-1), offer: card.undos.at(-1) };
+      await saved.offer.run();
+      return { ...saved, offer: saved.offer && saved.offer.weekId, undone: card.calls.at(-1), after: box.downgradedWeek };
+    """
+    )
+    got = _run(body)
+    assert got["notice"] == "2026-W41"
+    assert got["toast"] == ["Your box is saved.", False]
+    assert got["offer"] == "2026-W41"
+    assert got["undone"][1]["recipe_ids"] == ["r1", "r2", "r3"]
+    assert got["after"] is None
+
+
+def test_a_full_box_saved_over_a_smaller_one_drops_the_notice_and_its_undo_brings_it_back() -> None:
+    """The week was saved smaller earlier. A third meal makes it the plan's size again, so the
+    notice goes; undoing that puts the smaller box back, and HelloFresh's answer says so."""
+    body = (
+        ANSWERS
+        + """
+      const week = makeWeek();
+      week.recipes[2].is_selected = false;
+      week.recipes[2].selected_quantity = null;
+      const card = answering(makeCard([week]), false, true);
+      const box = new M.BoxStore(card);
+      box.downgradedWeek = week.week_id;
+      box.addMeal(week, week.recipes[3]);
+      await box.save(week);
+      const saved = box.downgradedWeek;
+      await card.undos.at(-1).run();
+      return { saved, undone: box.downgradedWeek, toasts: card.toasts };
+    """
+    )
+    got = _run(body)
+    assert got["saved"] is None
+    assert got["undone"] == "2026-W41"
+    assert got["toasts"] == [["Your box is saved.", False], ["Change undone.", False]]
+
+
+def test_a_store_the_card_is_done_with_asks_for_no_more_prices() -> None:
+    """Switching account or box drops the store: the price it was about to ask for its draft
+    must not go out against the box shown next."""
+    body = """
+      const week = makeWeek();
+      const card = makeCard([week]);
+      const box = new M.BoxStore(card);
+      box.addMeal(week, week.recipes[3]);
+      box.schedulePreview(week);
+      box.dispose();
+      await sleep(800);
+      return card.calls.filter(([service]) => service === "preview_meal_price").length;
+    """
+    assert _run(body) == 0
 
 
 def test_a_saved_box_offers_undo_which_writes_the_old_box_back_in_one_write() -> None:

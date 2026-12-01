@@ -296,17 +296,78 @@ def _live_week_fields(week: HelloFreshWeek) -> dict[str, bool]:
     }
 
 
-def _account_payload(coordinator: HelloFreshDataUpdateCoordinator) -> dict[str, Any]:
+def _subscription_scope(
+    data: HelloFreshAccountData, preference: str | None
+) -> tuple[HelloFreshAccountData, str | None]:
+    """The account as a card showing one of its subscriptions sees it, and that one's id.
+
+    Only an account with two or more subscriptions to switch between, as HelloFresh's apps count
+    them (HelloFreshSubscription.is_switchable), is shown one subscription at a time: the one
+    asked for when it is one of them, else the main one. Any other account is shown whole, as
+    an account with one subscription always was: ``(data, None)``.
+    """
+    switchable = data.switchable_subscriptions
+    if len(switchable) < 2:
+        return data, None
+    ids = [sub.subscription_id for sub in switchable]
+    chosen = preference if preference in ids else ids[0]
+    return data.for_subscription(chosen), chosen
+
+
+def _subscription_choices(data: HelloFreshAccountData) -> list[dict[str, Any]]:
+    """The subscriptions a card can switch between, main first; empty with fewer than two.
+
+    ``main`` marks the account's main subscription, which needn't be one of them: one with no
+    delivery coming can't be switched to.
+    """
+    switchable = data.switchable_subscriptions
+    if len(switchable) < 2:
+        return []
+    return [
+        {
+            "subscription_id": sub.subscription_id,
+            "name": sub.plan_name or sub.display_name,
+            "meals": sub.meals_required,
+            "servings": sub.servings,
+            "next_delivery": sub.next_delivery.isoformat() if sub.next_delivery else None,
+            "main": sub is data.primary_subscription,
+        }
+        for sub in switchable
+    ]
+
+
+def _subscription_fields(data: HelloFreshAccountData, chosen: str | None) -> dict[str, Any]:
+    """Which subscription a response is for, and the ones a card can switch to."""
+    return {
+        "subscription_id": chosen,
+        "subscriptions": _subscription_choices(data),
+        "main_subscription_id": (
+            data.primary_subscription.subscription_id if data.primary_subscription else None
+        ),
+    }
+
+
+def _account_payload(
+    coordinator: HelloFreshDataUpdateCoordinator,
+    data: HelloFreshAccountData | None = None,
+    chosen: str | None = None,
+) -> dict[str, Any]:
     """Account-level fields a card can use when a week has no billed order yet.
 
     E.g. the recurring plan total (matches the selected_plan_total_price sensor). Also
     carries the configured menu grace window so the card's past-week gating matches the
     integration's (a just-delivered week keeps its browsable menu for this many weeks), and
     the refresh contract so cards re-fetch on the cadence the data actually changes.
+
+    ``data`` is the account as the card's subscription sees it (``_subscription_scope``),
+    ``chosen`` that subscription; the subscription fields say which it is and which others
+    the card can switch to.
     """
-    data = coordinator.data
+    whole = coordinator.data
+    data = whole if data is None else data
     primary_subscription = data.primary_subscription
     return {
+        **_subscription_fields(whole, chosen),
         "selected_plan_total_price": data.selected_plan_total_price,
         "selected_plan_total_price_currency": data.selected_plan_total_price_currency,
         "menu_grace_weeks": coordinator.client.menu_grace_weeks,
@@ -368,9 +429,12 @@ async def _get_weeks(
 
     # Only the serialized weeks are cached. Everything that depends on the clock is added
     # per call: the account block's refresh contract, and each week's editable state.
+    # Every week, whichever subscription the card shows: the card keeps the ones it shows.
+    # Only the account block follows the card's subscription.
+    scoped, chosen = _subscription_scope(data, call.data.get(ATTR_SUBSCRIPTION_ID))
     response: dict[str, Any] = {
         "weeks": [{**payload, **_live_week_fields(week)} for week, payload in serialized],
-        "account": _account_payload(coordinator),
+        "account": _account_payload(coordinator, scoped, chosen),
     }
     if call.data.get(ATTR_INCLUDE_DEBUG):
         response["variation_debug"] = [_variation_join_debug(week) for week in weeks]
@@ -478,6 +542,18 @@ _SUMMARY_KEYS = (
     "next_holiday_message",
     "next_holiday_delivery_date",
 )
+# Summary values that are the account's rather than one box's: read from the whole account
+# when the card shows one subscription.
+_ACCOUNT_WIDE_SUMMARY_KEYS = frozenset(
+    {
+        "account_id",
+        "account_credit",
+        "account_credit_cash",
+        "account_credit_bonus",
+        "boxes_received",
+        "loyalty_boxes_until_free_box",
+    }
+)
 
 
 async def _get_account_summary(
@@ -489,11 +565,17 @@ async def _get_account_summary(
     backs the corresponding sensor entity, so the card and the sensors can never
     disagree. Dates are ISO strings; empty values are null (the sensors' literal
     "None" placeholder text is normalized back to null for JSON consumers).
+
+    On an account with two or more subscriptions to switch between, the box's values are the
+    ``subscription_id`` one's (else the main one's); the account's own (credit, boxes received,
+    the card on file and its payment problems) are the whole account's.
     """
-    data = coordinator.data
+    whole = coordinator.data
+    data, chosen = _subscription_scope(whole, call.data.get(ATTR_SUBSCRIPTION_ID))
 
     def _value(key: str) -> object:
-        value = sensor_native_value(key, data, coordinator.client.base_url)
+        source = whole if key in _ACCOUNT_WIDE_SUMMARY_KEYS else data
+        value = sensor_native_value(key, source, coordinator.client.base_url)
         if value == "None":  # NONE_WHEN_EMPTY_KEYS placeholder — null in a response
             return None
         if isinstance(value, (datetime, date)):
@@ -524,8 +606,9 @@ async def _get_account_summary(
     summary["next_box_discount"] = data.next_box_discount
     # The boxes HelloFresh could not charge (binary_sensor.payment_problem and its weeks):
     # each {week_id, delivery_date, status, amount, currency}, oldest first.
-    summary["payment_problem"] = data.payment_problem
-    summary["payment_problem_weeks"] = [dict(week) for week in data.payment_problem_weeks]
+    summary["payment_problem"] = whole.payment_problem
+    summary["payment_problem_weeks"] = [dict(week) for week in whole.payment_problem_weeks]
+    summary.update(_subscription_fields(whole, chosen))
     return summary
 
 
@@ -626,7 +709,9 @@ async def _get_delivery_options(
     Read-only. Richer than a week's ``availableOneOffOptions`` — the full delivery-day
     picker the web app uses. Fetched live; not part of the sensor poll.
     """
-    options = await coordinator.client.async_get_delivery_options()
+    options = await coordinator.client.async_get_delivery_options(
+        subscription_id=call.data.get(ATTR_SUBSCRIPTION_ID)
+    )
     return {"delivery_options": [option.as_dict() for option in options]}
 
 
@@ -1066,9 +1151,14 @@ async def _change_delivery_weekday(
 _SERVING_COUNTS = {str: vol.All(vol.Coerce(int), vol.Range(min=1))}
 # Market quantities may be 0, which removes the item.
 _MARKET_COUNTS = {str: vol.All(vol.Coerce(int), vol.Range(min=0))}
+# A subscription id. Written without quotes in YAML it is a number, which is the same id.
+_SUBSCRIPTION_ID = vol.All(cv.string, vol.Length(min=1))
 # One week. Two subscriptions share ISO week ids, so a week service also takes whose week it
 # is; without it the week is the primary subscription's.
-_WEEK_SCHEMA = {vol.Required(ATTR_WEEK_ID): str, vol.Optional(ATTR_SUBSCRIPTION_ID): str}
+_WEEK_SCHEMA = {
+    vol.Required(ATTR_WEEK_ID): str,
+    vol.Optional(ATTR_SUBSCRIPTION_ID): _SUBSCRIPTION_ID,
+}
 
 SERVICES: tuple[ServiceSpec, ...] = (
     ServiceSpec(SERVICE_REFRESH_DATA, _refresh_data),
@@ -1079,6 +1169,8 @@ SERVICES: tuple[ServiceSpec, ...] = (
             vol.Optional(ATTR_WEEK_ID): str,
             vol.Optional(ATTR_INCLUDE_RECIPES, default=True): cv.boolean,
             vol.Optional(ATTR_INCLUDE_DEBUG): cv.boolean,
+            # The subscription the account block is for (every week is returned).
+            vol.Optional(ATTR_SUBSCRIPTION_ID): _SUBSCRIPTION_ID,
         },
         SupportsResponse.ONLY,
     ),
@@ -1096,7 +1188,9 @@ SERVICES: tuple[ServiceSpec, ...] = (
     ServiceSpec(
         SERVICE_GET_ACCOUNT_SUMMARY,
         _get_account_summary,
-        supports_response=SupportsResponse.ONLY,
+        # Which subscription's box to summarize on an account with several to switch between.
+        {vol.Optional(ATTR_SUBSCRIPTION_ID): _SUBSCRIPTION_ID},
+        SupportsResponse.ONLY,
     ),
     ServiceSpec(
         SERVICE_GET_FOOD_PROFILE,
@@ -1127,7 +1221,7 @@ SERVICES: tuple[ServiceSpec, ...] = (
             # Optional Market add-ons written in the SAME cart update, with
             # select_market_items' shape ({item id/sku/index: quantity}, 0 removes).
             vol.Optional(ATTR_MARKET_QUANTITIES): _MARKET_COUNTS,
-            vol.Optional(ATTR_SUBSCRIPTION_ID): str,
+            vol.Optional(ATTR_SUBSCRIPTION_ID): _SUBSCRIPTION_ID,
         },
         SupportsResponse.OPTIONAL,
     ),
@@ -1139,7 +1233,7 @@ SERVICES: tuple[ServiceSpec, ...] = (
             # Map of market item id/sku/index -> quantity (>=1). Items omitted (or set to 0)
             # are removed from the week's extras.
             vol.Required(ATTR_QUANTITIES): _MARKET_COUNTS,
-            vol.Optional(ATTR_SUBSCRIPTION_ID): str,
+            vol.Optional(ATTR_SUBSCRIPTION_ID): _SUBSCRIPTION_ID,
         },
         SupportsResponse.OPTIONAL,
     ),
@@ -1158,7 +1252,7 @@ SERVICES: tuple[ServiceSpec, ...] = (
             # The number of people; which ones a box comes in is checked against the plan's
             # box sizes before anything is written.
             vol.Required(ATTR_SERVINGS): vol.All(vol.Coerce(int), vol.Range(min=1, max=12)),
-            vol.Optional(ATTR_SUBSCRIPTION_ID): str,
+            vol.Optional(ATTR_SUBSCRIPTION_ID): _SUBSCRIPTION_ID,
         },
         SupportsResponse.OPTIONAL,
     ),
@@ -1170,24 +1264,28 @@ SERVICES: tuple[ServiceSpec, ...] = (
             # Kept so existing calls that pass 1 still validate; the handler refuses
             # anything else, because the request cannot carry an interval.
             vol.Optional(ATTR_DELIVERY_INTERVAL, default=1): vol.Coerce(int),
-            vol.Optional(ATTR_SUBSCRIPTION_ID): str,
+            vol.Optional(ATTR_SUBSCRIPTION_ID): _SUBSCRIPTION_ID,
         },
     ),
     ServiceSpec(
         SERVICE_GET_PLAN_OPTIONS,
         _get_plan_options,
-        {vol.Optional(ATTR_SUBSCRIPTION_ID): str},
+        {vol.Optional(ATTR_SUBSCRIPTION_ID): _SUBSCRIPTION_ID},
         SupportsResponse.ONLY,
     ),
     ServiceSpec(
         SERVICE_CHANGE_PLAN,
         _change_plan,
-        {vol.Required(ATTR_PRODUCT_HANDLE): str, vol.Optional(ATTR_SUBSCRIPTION_ID): str},
+        {
+            vol.Required(ATTR_PRODUCT_HANDLE): str,
+            vol.Optional(ATTR_SUBSCRIPTION_ID): _SUBSCRIPTION_ID,
+        },
     ),
     ServiceSpec(
         SERVICE_GET_DELIVERY_OPTIONS,
         _get_delivery_options,
-        supports_response=SupportsResponse.ONLY,
+        {vol.Optional(ATTR_SUBSCRIPTION_ID): _SUBSCRIPTION_ID},
+        SupportsResponse.ONLY,
     ),
     ServiceSpec(
         SERVICE_GET_DELIVERY_TRACKING,
@@ -1244,7 +1342,7 @@ SERVICES: tuple[ServiceSpec, ...] = (
             vol.Required(ATTR_WEEK_ID): str,
             vol.Required(ATTR_RECIPE_IDS): vol.All([str], vol.Length(min=1)),
             vol.Optional(ATTR_QUANTITIES): _SERVING_COUNTS,
-            vol.Optional(ATTR_SUBSCRIPTION_ID): str,
+            vol.Optional(ATTR_SUBSCRIPTION_ID): _SUBSCRIPTION_ID,
         },
         SupportsResponse.ONLY,
     ),

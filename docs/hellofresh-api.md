@@ -10,10 +10,12 @@ The facts come from three sources:
 - HelloFresh's Android app (version 26.41.1, October 2026), read without running it;
 - this integration's own requests, which work against real accounts.
 
-Facts known only from the Android app are marked **(app)**. The app uses the same services through
-its own gateway, so the website may send or receive something different. Paths the app calls are
-written here with the website's `/gw/` prefix. What nobody has observed yet is listed under
-[What isn't known](#what-isnt-known). All values in examples are made up.
+Facts known only from the Android app are marked **(app)**. A few come from HelloFresh's iOS app
+(version 26.43, December 2026), also read without running it, and are marked **(iOS app)**. The
+app uses the same services through its own gateway, so the website may send or receive something
+different. Paths the app calls are written here with the website's `/gw/` prefix. What nobody has
+observed yet is listed under [What isn't known](#what-isnt-known). All values in examples are made
+up.
 
 ## Contents
 
@@ -248,7 +250,7 @@ one item per subscription. Fields:
 | `customer` | `{id, uuid, locale}` |
 | `product.sku` | The plan's box handle |
 | `maintainedSku` | Another box handle; its meaning isn't confirmed |
-| `productType` | `{productName, specs: {meals, size}, family: {handle}}`: meals per week, number of people, and the product family (`classic-box-unified`) |
+| `productType` | `{productName, specs: {meals, size}, family: {handle}}`: meals per week, number of people, and the product family (`classic-box-unified`). The app's family also has `tags` and `showMobile` (app) |
 | `preset` | The meal preference preset (`quick`); see [Meal presets](#meal-presets) |
 | `couponCode` | The active coupon, or null |
 | `deliveryTime` | The delivery option handle of the regular delivery day |
@@ -260,6 +262,28 @@ one item per subscription. Fields:
 | `nextCutoffDate` | A meal deadline |
 | `weekWithLatestMenu` | The last week with a published menu (`2026-W47`); later weeks have no menu yet |
 | `isBlocked` | The subscription is blocked (app) |
+
+#### Several subscriptions
+
+An account can have several subscriptions, and a seasonal box (Thanksgiving, Christmas) is a
+subscription of its own. HelloFresh's apps (app):
+
+- Treat an account as a multi-subscription one when more than one subscription is eligible, and
+  show the one the customer picks. A subscription is eligible when it isn't seasonal (its family's
+  `tags` include `SEASONAL`), is accessible (`nextDelivery` is set and `isBlocked` is false), isn't
+  cancelled (`canceledAt` is empty), and its family `handle` isn't `vms`.
+- Otherwise show the subscription whose plan (see [Plans](#plans)) isn't cancelled and has
+  `planType` `mealkit`, else the first accessible one, else the most recently cancelled one.
+- Know the family tags `WINE`, `WINE_CLUB`, `SEASONAL`, `THERMOMIX`, `MEAL`, `TRIAL`, `TRIAL_MEAL`
+  and `PROGRAM_WEIGHTLOSS`. How the API spells them hasn't been seen.
+- Name their seasonal boxes by handle in their texts (`seasonal.<handle>`):
+  `seasonal-thanksgiving-turkey-2023`, `seasonal-christmas-box`, `seasonal-holiday-turkey-box`,
+  `thanksgiving-menu`, `mothersday-brunch`, `grilling-surfturf`, `brunch-box` and others starting
+  `seasonal-` or `thanksgiving-` **(iOS app)**. Which field of a subscription carries such a
+  handle hasn't been seen.
+
+The order the subscriptions are listed in, and whether the ranged deliveries read returns every
+subscription's weeks, haven't been seen on an account with two.
 
 ### Customer
 
@@ -276,7 +300,9 @@ The customer attributes service has the same count, as `boxes_received`:
 ### Plans
 
 `GET /gw/api/plans?includeCanceled=false` returns a bare list of the customer's plans, each with
-`planItems[].productHandle`, `legacyContractPrice`, `planType` and a status.
+`planItems[].productHandle`, `legacyContractPrice`, `planType` and a status. `planType` is
+`mealkit` for a meal kit (`rte` in HelloFresh's ready-to-eat app), and `canceledAt` is set on a
+cancelled plan (app).
 
 ### Box sizes
 

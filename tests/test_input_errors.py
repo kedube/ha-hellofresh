@@ -3,7 +3,9 @@
 ``async_client_error`` turns a HelloFreshInvalidRequestError into a ServiceValidationError: Home
 Assistant shows it as a mistake in the call rather than logging it as a failure. An unknown week,
 too few meals, an unknown recipe or Market item, or a quantity over an item's limit were plain
-HelloFreshErrors, which surfaced as general errors although nothing had been sent.
+HelloFreshErrors, which surfaced as general errors although nothing had been sent. A meal on the
+menu that HelloFresh gives without its course index is HelloFresh's doing, not the caller's, and
+stays a general error.
 
 HelloFresh is faked behind the client's transport (see test_client_fixes.py); every account
 detail is made up.
@@ -18,8 +20,8 @@ from homeassistant.exceptions import ServiceValidationError
 import pytest
 
 from custom_components.hellofresh.coordinator import async_client_error
-from custom_components.hellofresh.models import HelloFreshInvalidRequestError
-from test_client_fixes import APP, polled
+from custom_components.hellofresh.models import HelloFreshError, HelloFreshInvalidRequestError
+from test_client_fixes import APP, Account, FakeHelloFresh, make_client, polled
 
 MEALS = ["recipe-11", "recipe-18", "recipe-20"]
 
@@ -76,3 +78,52 @@ async def test_a_call_that_cannot_work_is_the_callers_input(call) -> None:
     ) as repair:
         assert isinstance(async_client_error(hass, entry, error), ServiceValidationError)
     repair.assert_not_called()
+
+
+class UnindexedMenuAccount(Account):
+    """A menu that gives Meal 32, not in the box yet, without its course index."""
+
+    def _menu(self, params, body):
+        status, menu = super()._menu(params, body)
+        if status == 200:
+            for meal in menu["meals"]:
+                if meal["index"] == 32:
+                    del meal["index"]
+        return status, menu
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(
+            lambda c, a: c.async_select_meals(a.week_id, [*MEALS, "recipe-32"]), id="save"
+        ),
+        pytest.param(lambda c, a: c.async_preview_meal_price(a.week_id, ["recipe-32"]), id="price"),
+    ],
+)
+async def test_a_meal_helloFresh_gives_without_its_course_index_is_not_the_callers_mistake(
+    call,
+) -> None:
+    """The call names a meal on the week's menu; that HelloFresh left out the index the cart
+    keys it by is HelloFresh's doing, as for a chosen meal a Market save would drop."""
+    server = FakeHelloFresh()
+    account = UnindexedMenuAccount(server)
+    client = make_client(server)
+    await client.async_get_account_data()
+    start = len(server.requests)
+
+    with pytest.raises(HelloFreshError, match="without the course index") as raised:
+        await call(client, account)
+
+    assert not isinstance(raised.value, HelloFreshInvalidRequestError)
+    assert server.writes(start) == []
+
+
+async def test_an_unknown_meal_is_named_before_one_without_its_course_index() -> None:
+    server = FakeHelloFresh()
+    account = UnindexedMenuAccount(server)
+    client = make_client(server)
+    await client.async_get_account_data()
+
+    with pytest.raises(HelloFreshInvalidRequestError, match="Unknown recipes .*: recipe-404$"):
+        await client.async_select_meals(account.week_id, [*MEALS, "recipe-32", "recipe-404"])

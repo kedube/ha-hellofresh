@@ -33,7 +33,9 @@ class SnapshotClientMixin(_ClientCore):
         payload = await self._async_get_json(
             path, params, trace_category="delivery_attempts", trace={"params": params}
         )
-        return self._normalize_weeks_payload(payload, subscription)
+        weeks, orders = self._normalize_weeks_payload(payload, subscription)
+        self._note_weeks_read(weeks, subscription)
+        return weeks, orders
 
     async def _async_refresh_week_after_write(
         self, subscription: HelloFreshSubscription, week: HelloFreshWeek

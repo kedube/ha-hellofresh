@@ -8,7 +8,13 @@ from typing import Any
 
 from .client_core import _ClientCore, _dict_at
 from .const import api_country_code, api_locale
-from .models import HelloFreshAccountData, HelloFreshSubscription, HelloFreshWeek
+from .models import (
+    ACTIVE_BENEFIT_STATUSES,
+    HelloFreshAccountData,
+    HelloFreshSubscription,
+    HelloFreshWeek,
+    next_box_discount_for,
+)
 from .parsers import _seg, coerce_float, coerce_int, local_today, parse_datetime
 
 
@@ -92,7 +98,7 @@ class WalletClientMixin(_ClientCore):
     }
     # Unit statuses that mean the discount is on the week: ``applied`` (chosen for it, see
     # HelloFresh's Android app's ``UnitStatus``) before ``available``; ``inactive`` is not.
-    _ACTIVE_UNIT_STATUSES = ("applied", "available")
+    _ACTIVE_UNIT_STATUSES = ACTIVE_BENEFIT_STATUSES
     _CURRENCY_SYMBOLS = {
         "USD": "$",
         "CAD": "$",
@@ -350,23 +356,6 @@ class WalletClientMixin(_ClientCore):
             for promise in all_promises.values()
         ]
         # The next box's discount: the earliest upcoming week that will actually ship and has an
-        # active promise (the same "next box" the price sensors describe). A promise ``applied``
-        # to the week is its discount; otherwise the first ``available`` one.
-        candidates = sorted(
-            (
-                week
-                for week in weeks
-                if week.delivery_date is not None
-                and week.delivery_date >= today
-                and not week.is_skipped
-                and any(b.get("status") in self._ACTIVE_UNIT_STATUSES for b in week.benefits)
-            ),
-            key=lambda week: (week.delivery_date, week.week_id),
-        )
-        if candidates:
-            next_week = candidates[0]
-            benefit = min(
-                (b for b in next_week.benefits if b.get("status") in self._ACTIVE_UNIT_STATUSES),
-                key=lambda b: self._ACTIVE_UNIT_STATUSES.index(b["status"]),
-            )
-            data.next_box_discount = {**benefit, "week_id": next_week.week_id}
+        # active promise (the same "next box" the price sensors describe). A card showing one
+        # subscription works its own out the same way (HelloFreshAccountData.for_subscription).
+        data.next_box_discount = next_box_discount_for(weeks, today)

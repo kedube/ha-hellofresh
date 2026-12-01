@@ -34,6 +34,10 @@ get_weeks:
         when only the schedule, the selection counts and the order are needed.
       selector:
         boolean:
+    subscription_id:
+      required: false
+      selector:
+        text:
 
 get_menu_courses:
   name: Get menu courses
@@ -72,6 +76,10 @@ get_account_summary:
       selector:
         config_entry:
           integration: hellofresh
+    subscription_id:
+      required: false
+      selector:
+        text:
 
 get_food_profile:
   name: Get food profile
@@ -363,6 +371,10 @@ get_delivery_options:
       selector:
         config_entry:
           integration: hellofresh
+    subscription_id:
+      required: false
+      selector:
+        text:
 
 get_delivery_tracking:
   name: Get delivery tracking

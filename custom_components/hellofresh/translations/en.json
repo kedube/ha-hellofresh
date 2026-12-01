@@ -468,6 +468,10 @@
         "include_recipes": {
           "name": "Include recipes",
           "description": "Whether each week comes with its menu: the recipes, the Market items and the menu's sections and filters. On by default. Turn it off for a much smaller response when only the schedule, the selection counts and the order are needed."
+        },
+        "subscription_id": {
+          "name": "Subscription ID",
+          "description": "Which subscription to show when the account has more than one to switch between. Defaults to the main subscription."
         }
       }
     },
@@ -804,6 +808,10 @@
         "config_entry_id": {
           "name": "Config entry ID",
           "description": "The specific HelloFresh account entry to target when multiple accounts are configured."
+        },
+        "subscription_id": {
+          "name": "Subscription ID",
+          "description": "Which subscription to show when the account has more than one to switch between. Defaults to the main subscription."
         }
       }
     },
@@ -814,6 +822,10 @@
         "config_entry_id": {
           "name": "Config entry ID",
           "description": "The specific HelloFresh account entry to target when multiple accounts are configured."
+        },
+        "subscription_id": {
+          "name": "Subscription ID",
+          "description": "Which subscription to show when the account has more than one to switch between. Defaults to the main subscription."
         }
       }
     },
@@ -1932,6 +1944,12 @@
         "tonight": "Tonight: {name} at {time}",
         "today": "Today: {meals}",
         "today_item": "{meal} {name} at {time}"
+      },
+      "subscription": {
+        "choose": "Box to show",
+        "option_next": "{label} · next box {date}",
+        "unsaved": "Save or discard this box's changes before switching boxes.",
+        "plan_elsewhere": "Change this box's size and delivery day in the HelloFresh app or on the website."
       }
     }
   }

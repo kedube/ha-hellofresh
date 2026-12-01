@@ -220,6 +220,32 @@ async def test_a_meal_planned_before_boxes_were_told_apart_still_counts(hass) ->
     assert plan.slot(TODAY, "dinner")["main"]["subscription_id"] == "sub-A"
 
 
+async def test_a_market_item_planned_by_its_old_id_is_found(hass) -> None:
+    """An add-on without a recipe id was known by its group's code, which every add-on of the
+    group shares; it is known by its own index now. An automation written with the old id still
+    plans it: the first such add-on bought, recorded under its new id."""
+    week = _week(date(2026, 10, 12))
+    week.market_items += [
+        HelloFreshMarketItem(
+            item_id="10091",
+            index=10091,
+            sku="US-DES-0-0-0",
+            name="Cookies",
+            group_type="dessert",
+            selected_quantity=1,
+        ),
+        HelloFreshMarketItem(
+            item_id="10092", index=10092, sku="US-DES-0-0-0", name="Brownies", group_type="dessert"
+        ),
+    ]
+    plan = _plan(hass, weeks=[week])
+
+    await plan.async_set(TODAY, course="dessert", market_item_id="US-DES-0-0-0")
+
+    dessert = plan.slot(TODAY, "dinner")["dessert"]
+    assert (dessert["id"], dessert["name"]) == ("10091", "Cookies")
+
+
 async def test_only_what_is_in_a_box_can_be_planned(hass) -> None:
     plan = _plan(hass)
     with pytest.raises(HomeAssistantError, match="isn't in any of your boxes"):

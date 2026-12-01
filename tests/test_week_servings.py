@@ -232,6 +232,49 @@ async def test_a_read_showing_the_old_box_long_after_the_change_is_believed() ->
     assert len(account.resizes) == 1
 
 
+async def test_a_box_changed_back_in_the_app_after_hellofreshs_read_shows_the_change_is_kept() -> (
+    None
+):
+    """Once a read shows the box written, a later read showing the old box is a change made
+    elsewhere: here, 4 people back to 2 in the app. The next meal save keeps the 2."""
+    _server, account, client, _data = await _polled()
+    await client.async_change_week_servings(account.week_id, 4)  # the read shows it at once
+    account.box = "US-CBU-3-2-0"  # back to 2 people in the HelloFresh app
+
+    await client.async_select_meals(account.week_id, ["recipe-11", "recipe-18", "recipe-20"])
+
+    assert account.puts[-1]["params"]["product-sku"] == "US-CBU-3-2-0"
+
+
+async def test_a_poll_that_catches_up_with_the_change_ends_the_wait_for_it() -> None:
+    """HelloFresh's read lagged the change at first; the next poll shows it. A box changed in
+    the app after that is believed, not taken for the read lagging again."""
+    _server, account, client, _data = await _polled()
+    account.shows_resize = False
+    await client.async_change_week_servings(account.week_id, 4)
+    account.box = "US-CBU-3-4-0"  # HelloFresh's read caught up
+    await client.async_get_account_data()
+    account.box = "US-CBU-3-2-0"  # then changed back in the app
+
+    await client.async_select_meals(account.week_id, ["recipe-11", "recipe-18", "recipe-20"])
+
+    assert account.puts[-1]["params"]["product-sku"] == "US-CBU-3-2-0"
+
+
+async def test_a_read_that_has_only_the_first_of_two_changes_is_still_a_lagging_one() -> None:
+    """2 people to 4 and straight back to 2, while HelloFresh's read lags: a read that has the 4
+    but not yet the 2 must not put the 4 back with the next meal save."""
+    _server, account, client, _data = await _polled()
+    account.shows_resize = False
+    await client.async_change_week_servings(account.week_id, 4)
+    await client.async_change_week_servings(account.week_id, 2)
+    account.box = "US-CBU-3-4-0"  # the read has the first change only
+
+    await client.async_select_meals(account.week_id, ["recipe-11", "recipe-18", "recipe-20"])
+
+    assert account.puts[-1]["params"]["product-sku"] == "US-CBU-3-2-0"
+
+
 async def test_a_box_changed_elsewhere_since_the_write_is_believed() -> None:
     """A read showing neither the box before the write nor the one written is a change made
     in the app since, and the next change is built on it."""

@@ -36,6 +36,7 @@ from .models import (
     HelloFreshOrder,
     HelloFreshSubscription,
     HelloFreshWeek,
+    main_subscription_first,
 )
 from .parsers import _seg, coerce_int, local_today
 from .tls_transport import async_close_shared_session
@@ -505,7 +506,12 @@ class HelloFreshClient(
         rows = [item for item in items or [] if isinstance(item, dict)]
         if not rows:
             raise HelloFreshNoSubscriptionError("This HelloFresh account has no subscription")
-        return [self._subscription_from_raw_subscription(item) for item in rows]
+        # The main subscription first, as HelloFresh's apps choose it: everything that reads
+        # the primary subscription reads the first one, and a seasonal box or a cancelled plan
+        # listed first would otherwise have become it.
+        return main_subscription_first(
+            [self._subscription_from_raw_subscription(item) for item in rows]
+        )
 
     async def _async_get_boxes_received(self) -> int | None:
         """Fetch account-level box history metrics from authenticated profile endpoints."""
@@ -672,6 +678,8 @@ class HelloFreshClient(
                 payload=payload,
                 subscription=subscription,
             )
+            # A box this client wrote that the read now shows is no longer a lag to cover.
+            self._note_weeks_read(weeks, subscription)
             self._record_debug_attempt(
                 "delivery_attempts",
                 {

@@ -780,4 +780,8 @@ export const EN = {
   "weekplan.tonight": "Tonight: {name} at {time}",
   "weekplan.today": "Today: {meals}",
   "weekplan.today_item": "{meal} {name} at {time}",
+  "subscription.choose": "Box to show",
+  "subscription.option_next": "{label} · next box {date}",
+  "subscription.unsaved": "Save or discard this box's changes before switching boxes.",
+  "subscription.plan_elsewhere": "Change this box's size and delivery day in the HelloFresh app or on the website.",
 };

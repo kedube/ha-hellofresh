@@ -202,6 +202,11 @@ export class AccountView {
   // catalogs and the writes). Shown only when Home Assistant has the entities.
   _controls() {
     const card = this.card;
+    if (card.showsOtherSubscription) {
+      // The entities change the main subscription's plan: this box's is changed at HelloFresh.
+      return `<section class="hf-panel"><h2 class="hf-h2" style="margin-bottom:4px">${ht("plan.settings")}</h2>
+        <p class="hf-small hf-muted" style="margin:0">${ht("subscription.plan_elsewhere")}</p></section>`;
+    }
     const ids = card.entities();
     const rows = [];
     this._settlePlan();

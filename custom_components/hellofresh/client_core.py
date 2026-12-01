@@ -30,6 +30,7 @@ from .models import (
     HelloFreshBotBlockedError,
     HelloFreshError,
     HelloFreshFavorite,
+    HelloFreshInvalidRequestError,
     HelloFreshOrder,
     HelloFreshRateLimitedError,
     HelloFreshSubscription,
@@ -86,6 +87,26 @@ def _refused_with(err: HelloFreshError, *statuses: int) -> bool:
     Never for the failures that end a poll (see ``_ALWAYS_RAISED``), whatever their status.
     """
     return not isinstance(err, _ALWAYS_RAISED) and err.status in statuses
+
+
+def _refuse_unusable_recipes(
+    week_id: str, unknown: Sequence[str], unindexed: Sequence[str]
+) -> None:
+    """Refuse recipe ids a cart can't be keyed by, naming each one.
+
+    An id the week's menu doesn't have is a mistake in the call. A meal the menu has without
+    its course index is HelloFresh's doing: the call is right, and the cart has nothing to key
+    the meal by.
+    """
+    if unknown:
+        raise HelloFreshInvalidRequestError(
+            f"Unknown recipes for week {week_id}: {', '.join(sorted(unknown))}"
+        )
+    if unindexed:
+        raise HelloFreshError(
+            f"HelloFresh gave meals for week {week_id} without the course index the cart "
+            f"needs: {', '.join(sorted(unindexed))}"
+        )
 
 
 def _dict_at(node: Mapping[str, Any], key: str) -> dict[str, Any]:
@@ -303,11 +324,12 @@ class _ClientCore(HelloFreshPayloadNormalizer):
         # cart write re-reads the week under it, so a second write waits for the first and
         # builds on its result instead of on the last poll.
         self._week_locks: dict[tuple[str | None, str], asyncio.Lock] = {}
-        # The box each week was last written as, per (week id, subscription id): (the box
-        # HelloFresh's read showed before the write, the box written, monotonic time). The
-        # read can go on showing the old box for a moment after the write, and a write built
-        # on that read undid this one (client_cart._unseen_written_box).
-        self._written_boxes: dict[tuple[str, str | None], tuple[str, str, float]] = {}
+        # The boxes this client wrote for a week, per (week id, subscription id): (the box
+        # HelloFresh's read showed before the first write, then each box written, in order;
+        # the monotonic time of the last write). The read can go on showing an older box for a
+        # moment after a write, and a write built on that read undid this one
+        # (client_cart._unseen_written_box).
+        self._written_boxes: dict[tuple[str, str | None], tuple[tuple[str, ...], float]] = {}
         # The regional catalog's sold-out flags per week: (monotonic time, recipe id ->
         # (is_sold_out, is_hidden)).
         self._availability_cache: dict[str, tuple[float, dict[str, tuple[bool, bool]]]] = {}
@@ -372,6 +394,10 @@ class _ClientCore(HelloFreshPayloadNormalizer):
         # client_cart.py
         @classmethod
         def _sku_for_meal_count(cls, product_sku: str, meal_count: int) -> str: ...
+
+        def _note_weeks_read(
+            self, weeks: Sequence[HelloFreshWeek], subscription: HelloFreshSubscription
+        ) -> None: ...
 
         # client_delivery.py
         async def async_list_plan_options(

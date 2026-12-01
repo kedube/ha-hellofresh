@@ -6,7 +6,7 @@ No HTTP, no aiohttp, no BeautifulSoup — just dataclasses and exceptions.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from html.parser import HTMLParser
 import re
@@ -39,6 +39,18 @@ PAYMENT_PROBLEM_WEEK_FLAGGED = "payment_failed"
 # Which status a box shows when both sources name it: a chargeback (money taken back) says
 # more than a failed charge, which says more than the week's flag.
 _PAYMENT_PROBLEM_RANK = {PAYMENT_PROBLEM_WEEK_FLAGGED: 0, "failed": 1, "chargeback": 2}
+
+# The wallet statuses of a weekly discount that counts for a week: applied to it, else
+# available to it, in that order (see next_box_discount_for).
+ACTIVE_BENEFIT_STATUSES = ("applied", "available")
+
+# How HelloFresh's apps name their seasonal boxes, in their texts for each
+# ("seasonal.<handle>"): seasonal-thanksgiving-turkey-2023, seasonal-christmas-box,
+# thanksgiving-menu, mothersday-brunch, grilling-surfturf, brunch-box.
+_SEASONAL_HANDLE_RE = re.compile(
+    r"^(?:(?:seasonal|thanksgiving|christmas|holiday|mothersday|grilling)(?:-|$)|brunch-box$)",
+    re.IGNORECASE,
+)
 
 
 def _coerce_number(value: Any) -> float | None:
@@ -930,6 +942,188 @@ class HelloFreshSubscription:
             "loyalty_boxes_until_next_freebie": self.loyalty_boxes_until_next_freebie,
         }
 
+    # ---- several subscriptions on one account ------------------------------------------------
+    #
+    # As HelloFresh's own apps tell an account's subscriptions apart (Android
+    # ``SubscriptionFilters`` and ``Subscription``; see the API findings, "Several subscriptions
+    # on one account"). A seasonal box (Thanksgiving, Christmas) is a subscription of its own.
+
+    @property
+    def family_handle(self) -> str | None:
+        """The product family's handle (``classic-box-unified``)."""
+        handle = _product_family(self.raw).get("handle")
+        return str(handle) if handle else None
+
+    @property
+    def family_tags(self) -> frozenset[str]:
+        """The product family's tags as the app names them (``SEASONAL``, ``WINE_CLUB``).
+
+        How the API spells them hasn't been seen: a tag is read from a string or from an object's
+        ``type``, ``name`` or ``handle``, upper-cased, with dashes and spaces as underscores.
+        """
+        tags = _product_family(self.raw).get("tags")
+        names: set[str] = set()
+        for tag in tags if isinstance(tags, list) else []:
+            if isinstance(tag, dict):
+                tag = tag.get("type") or tag.get("name") or tag.get("handle")
+            if isinstance(tag, str) and tag.strip():
+                names.add(re.sub(r"[\s-]+", "_", tag.strip()).upper())
+        return frozenset(names)
+
+    @property
+    def is_seasonal(self) -> bool:
+        """A seasonal box (the app's ``isSeasonal``: its family is tagged ``SEASONAL``).
+
+        That tag hasn't been seen in a payload, so a product family or product type whose
+        handle names a seasonal box the way the apps do (``seasonal-thanksgiving-turkey-2023``,
+        ``thanksgiving-menu``, ``mothersday-brunch``) counts as one too.
+        """
+        if "SEASONAL" in self.family_tags:
+            return True
+        product_type = self.raw.get("productType")
+        handles = (
+            self.family_handle,
+            product_type.get("handle") if isinstance(product_type, dict) else None,
+        )
+        return any(
+            isinstance(handle, str) and _SEASONAL_HANDLE_RE.match(handle.strip())
+            for handle in handles
+        )
+
+    @property
+    def is_canceled(self) -> bool:
+        """The subscription was cancelled: ``canceledAt`` is set, or a status says so.
+
+        The subscriptions read has no status (it is worked out from ``canceledAt``), but one a
+        region sends is taken as it is, in either spelling and any case.
+        """
+        status = (self.status or "").strip().lower()
+        return bool(self.raw.get("canceledAt")) or status in {"cancelled", "canceled"}
+
+    @property
+    def is_accessible(self) -> bool:
+        """A delivery is coming and the subscription isn't blocked (the app's ``isAccessible``)."""
+        coming = bool(self.raw.get("nextDelivery")) or self.next_delivery is not None
+        return coming and not self.raw.get("isBlocked")
+
+    @property
+    def is_main_kind(self) -> bool:
+        """A meal kit, not a seasonal box, wine or the ``vms`` family the apps set apart."""
+        return (
+            not self.is_seasonal
+            and not self.family_tags & {"WINE", "WINE_CLUB"}
+            and self.family_handle != "vms"
+        )
+
+    @property
+    def is_switchable(self) -> bool:
+        """One of the subscriptions the apps let the customer switch between.
+
+        Their ``multiSubscriptionEligible``: not seasonal, accessible, not cancelled, and not the
+        ``vms`` family. An account is shown one subscription at a time only with two of these.
+        """
+        return (
+            not self.is_seasonal
+            and self.is_accessible
+            and not self.is_canceled
+            and self.family_handle != "vms"
+        )
+
+    @property
+    def main_rank(self) -> int:
+        """Where the subscription goes in the account's list: the main subscription first.
+
+        As the apps choose the current subscription when the customer hasn't: a meal kit that
+        isn't cancelled (0), then one with a delivery coming (1), then the rest (2), and a
+        cancelled one last (3).
+        """
+        if self.is_canceled:
+            return 3
+        if self.is_main_kind:
+            return 0
+        if self.is_accessible:
+            return 1
+        return 2
+
+
+def _product_family(raw: dict[str, Any]) -> dict[str, Any]:
+    """A raw subscription's ``productType.family``, or an empty dict."""
+    product_type = raw.get("productType")
+    family = product_type.get("family") if isinstance(product_type, dict) else None
+    return family if isinstance(family, dict) else {}
+
+
+def main_subscription_first(
+    subscriptions: Sequence[HelloFreshSubscription],
+) -> list[HelloFreshSubscription]:
+    """The account's subscriptions with the main one first (see ``main_rank``).
+
+    Everything that reads the primary subscription reads the first one. HelloFresh's order is
+    kept within each rank, except that cancelled subscriptions go most recently cancelled first:
+    by the moment, as two offsets make text sort wrong, and one without a date last.
+    """
+    no_date = datetime.min.replace(tzinfo=UTC)
+
+    def _canceled_at(sub: HelloFreshSubscription) -> datetime:
+        return parse_datetime(sub.raw.get("canceledAt"), naive_as_utc=True) or no_date
+
+    by_cancellation = sorted(subscriptions, key=_canceled_at, reverse=True)
+    order = {id(sub): index for index, sub in enumerate(subscriptions)}
+    return sorted(
+        by_cancellation,
+        key=lambda sub: (sub.main_rank, 0 if sub.main_rank == 3 else order[id(sub)]),
+    )
+
+
+def next_box_discount_for(weeks: Iterable[HelloFreshWeek], today: date) -> dict[str, Any] | None:
+    """The next box's weekly discount (``sensor.next_box_discount``), with its ``week_id``.
+
+    The earliest week still to come that will ship and has a discount that counts for it (see
+    ACTIVE_BENEFIT_STATUSES): the one applied to it, else the first available. None when no
+    week has one.
+    """
+    candidates = [
+        week
+        for week in weeks
+        if week.delivery_date is not None
+        and week.delivery_date >= today
+        and not week.is_skipped
+        and any(benefit.get("status") in ACTIVE_BENEFIT_STATUSES for benefit in week.benefits)
+    ]
+    if not candidates:
+        return None
+    week = min(candidates, key=lambda candidate: (candidate.delivery_date, candidate.week_id))
+    benefit = min(
+        (b for b in week.benefits if b.get("status") in ACTIVE_BENEFIT_STATUSES),
+        key=lambda b: ACTIVE_BENEFIT_STATUSES.index(b["status"]),
+    )
+    return {**benefit, "week_id": week.week_id}
+
+
+def next_delivery_billing(
+    by_subscription: dict[str, dict[str, Any]],
+) -> tuple[float | None, str | None, float | None, str | None]:
+    """The next delivery's billed total, its currency, its discount and its order number.
+
+    From each subscription's next billed delivery (``next_delivery_by_subscription``): the
+    earliest, with the charges of every subscription delivering that day added up as one
+    delivery. All None when there is none.
+    """
+    if not by_subscription:
+        return None, None, None, None
+    first = min(by_subscription, key=lambda sub: by_subscription[sub]["delivery_date"])
+    day = by_subscription[first]["delivery_date"]
+    same_day = [entry for entry in by_subscription.values() if entry["delivery_date"] == day]
+    total = sum(entry.get("total") or 0.0 for entry in same_day)
+    discount = sum(entry.get("discount") or 0.0 for entry in same_day)
+    currency = next((entry["currency"] for entry in same_day if entry.get("currency")), None)
+    return (
+        round(total, 2) if total else None,
+        currency,
+        round(discount, 2) if discount else None,
+        by_subscription[first].get("order_id"),
+    )
+
 
 @dataclass(slots=True)
 class HelloFreshCapabilities:
@@ -1783,6 +1977,11 @@ class HelloFreshAccountData:
     debug_trace: dict[str, Any] = field(default_factory=dict, compare=False)
     next_delivery_total: float | None = None
     next_delivery_total_currency: str | None = None
+    # Each subscription's next billed delivery, from the orders ledger, by subscription id:
+    # {delivery_date (a date), total, currency, discount, order_id}. The account's next
+    # delivery figures above are worked out from it (next_delivery_billing), and so are a
+    # subscription's own (for_subscription).
+    next_delivery_by_subscription: dict[str, dict[str, Any]] = field(default_factory=dict)
     account_credit: float | None = None
     account_credit_currency: str | None = None
     # The parts of the credit balance, in major units of ``account_credit_currency``: the
@@ -1905,8 +2104,83 @@ class HelloFreshAccountData:
 
     @property
     def primary_subscription(self) -> HelloFreshSubscription | None:
-        """Return the primary subscription when one is available."""
+        """Return the primary subscription when one is available.
+
+        The first one: the client lists the main subscription first (main_subscription_first).
+        """
         return self.subscriptions[0] if self.subscriptions else None
+
+    @property
+    def switchable_subscriptions(self) -> list[HelloFreshSubscription]:
+        """The subscriptions the customer can switch between, the main one first.
+
+        See ``HelloFreshSubscription.is_switchable``. An account with fewer than two is shown
+        whole, as an account with one subscription always was.
+        """
+        return [sub for sub in self.subscriptions if sub.is_switchable]
+
+    def for_subscription(self, subscription_id: str) -> HelloFreshAccountData:
+        """The account as a card showing one of its subscriptions sees it.
+
+        The other subscriptions the customer can switch between are left out, with their
+        weeks, orders and charges: each is shown when it is the one chosen. Everything else
+        stays, as in the card's list: a seasonal box, a cancelled plan's history. The chosen
+        subscription comes first, so whatever is read from the primary subscription is its.
+
+        So the next delivery, the counts, the weeks to choose for, the payment problems, the
+        next delivery's billed total, discount and order, and the next box's weekly discount
+        are worked out from what is kept. The plan's price and the next box's price breakdown
+        are the main subscription's (one request each per poll), so another subscription has
+        none. The account's own figures stay (credit, the card on file, the boxes received),
+        and so do its currencies, which are the market's. An unknown id gives the account as
+        it is.
+
+        The weeks and orders are copies: working the view out (finalize) changes them, and
+        the account's own are what the entities show.
+        """
+        selected = next(
+            (sub for sub in self.subscriptions if sub.subscription_id == subscription_id), None
+        )
+        if selected is None:
+            return self
+        others = {
+            sub.subscription_id for sub in self.switchable_subscriptions if sub is not selected
+        }
+        billed = {
+            sub_id: entry
+            for sub_id, entry in self.next_delivery_by_subscription.items()
+            if sub_id not in others
+        }
+        total, currency, discount, order_id = next_delivery_billing(billed)
+        weeks = [replace(week) for week in self.weeks if week.subscription_id not in others]
+        scoped = replace(
+            self,
+            subscriptions=[selected, *(sub for sub in self.subscriptions if sub is not selected)],
+            weeks=weeks,
+            orders=[replace(order) for order in self.orders if order.subscription_id not in others],
+            past_delivery_weeks=[
+                replace(week)
+                for week in self.past_delivery_weeks
+                if week.subscription_id not in others
+            ],
+            payment_failures=[
+                failure
+                for failure in self.payment_failures
+                if failure.get("subscription_id") not in others
+            ],
+            subscription_id=subscription_id,
+            next_delivery_by_subscription=billed,
+            next_delivery_total=total,
+            next_delivery_total_currency=currency or self.next_delivery_total_currency,
+            next_delivery_discount=discount,
+            recent_order_id=order_id,
+            next_box_discount=next_box_discount_for(weeks, local_today()),
+        )
+        if selected is not self.primary_subscription:
+            scoped.selected_plan_total_price = None
+            scoped.selected_plan_price_breakdown = None
+            scoped.next_delivery_price_breakdown = None
+        return scoped.finalize()
 
     @property
     def next_skipped_week(self) -> HelloFreshWeek | None:

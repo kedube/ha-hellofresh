@@ -468,6 +468,10 @@
         "include_recipes": {
           "name": "Recepten meesturen",
           "description": "Of elke week met het bijbehorende menu wordt teruggegeven: de recepten, de producten van de HelloFresh Markt en de rubrieken en filters van het menu. Staat standaard aan. Zet het uit voor een veel kleiner antwoord als alleen het bezorgschema, het aantal gekozen maaltijden en de bestelling nodig zijn."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Welk abonnement getoond wordt als het account er meerdere heeft om tussen te wisselen. Standaard het hoofdabonnement."
         }
       }
     },
@@ -804,6 +808,10 @@
         "config_entry_id": {
           "name": "Configuratie-ID",
           "description": "De HelloFresh-accountvermelding waarop de actie van toepassing is wanneer er meerdere accounts zijn ingesteld."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Welk abonnement getoond wordt als het account er meerdere heeft om tussen te wisselen. Standaard het hoofdabonnement."
         }
       }
     },
@@ -814,6 +822,10 @@
         "config_entry_id": {
           "name": "Configuratie-ID",
           "description": "De HelloFresh-accountvermelding waarop de actie van toepassing is wanneer er meerdere accounts zijn ingesteld."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Welk abonnement getoond wordt als het account er meerdere heeft om tussen te wisselen. Standaard het hoofdabonnement."
         }
       }
     },
@@ -1932,6 +1944,12 @@
         "tonight": "Vanavond: {name} om {time}",
         "today": "Vandaag: {meals}",
         "today_item": "{meal} {name} om {time}"
+      },
+      "subscription": {
+        "choose": "Getoonde box",
+        "option_next": "{label} · volgende box {date}",
+        "unsaved": "Sla de wijzigingen aan deze box op of verwerp ze voordat je van box wisselt.",
+        "plan_elsewhere": "Wijzig de grootte en bezorgdag van deze box in de HelloFresh-app of op de website."
       }
     }
   }

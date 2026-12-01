@@ -179,12 +179,14 @@ export function fmtPrice(amount, currency) {
 
 // ---- cross-card sync protocol -----------------------------------------------------------
 //
-// Two window events plus a localStorage key let the cards follow each other's week selection and
-// re-read after a sibling writes. The whole correctness condition is EXACT agreement, so every
-// piece of the wire format lives here and nowhere else.
+// Three window events plus localStorage keys let the cards follow each other's week selection,
+// re-read after a sibling writes, and show the same one of an account's subscriptions. The whole
+// correctness condition is EXACT agreement, so every piece of the wire format lives here and
+// nowhere else.
 
 export const WEEK_SYNC_EVENT = "hellofresh-week-selected";
 export const DATA_CHANGED_EVENT = "hellofresh-data-changed";
+export const SUBSCRIPTION_EVENT = "hellofresh-subscription-selected";
 
 // Which HelloFresh account a card is bound to. Listeners filter on this, so a card that omits it
 // is invisible to its siblings rather than broadcasting to all of them.
@@ -194,6 +196,11 @@ export function accountKey(config) {
 
 export function syncStorageKey(config) {
   return `hellofresh:selected-week:${accountKey(config)}`;
+}
+
+// The subscription the cards of an account show, when it has several to switch between.
+export function subscriptionStorageKey(config) {
+  return `hellofresh:subscription:${accountKey(config)}`;
 }
 
 export function loadSyncedWeekId(config) {
@@ -221,6 +228,22 @@ export function broadcastWeek(config, weekId) {
   window.dispatchEvent(
     new CustomEvent(WEEK_SYNC_EVENT, {
       detail: { weekId, accountKey: accountKey(config) },
+    })
+  );
+}
+
+// Announce a switch to another of the account's subscriptions: kept for the cards that mount
+// later, and followed by the mounted ones (`source` lets a card ignore its own).
+export function broadcastSubscription(config, id, source) {
+  if (!id) return;
+  try {
+    window.localStorage.setItem(subscriptionStorageKey(config), String(id));
+  } catch (_e) {
+    /* storage unavailable: the live event below still reaches mounted cards */
+  }
+  window.dispatchEvent(
+    new CustomEvent(SUBSCRIPTION_EVENT, {
+      detail: { id: String(id), accountKey: accountKey(config), ...(source ? { source } : {}) },
     })
   );
 }

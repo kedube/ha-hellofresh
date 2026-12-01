@@ -19,6 +19,7 @@ from .client_core import (
     _LOGGER,
     _ClientCore,
     _dict_at,
+    _refuse_unusable_recipes,
     _refused_with,
 )
 from .const import api_country_code
@@ -543,6 +544,7 @@ class CartClientMixin(_ClientCore):
                 }
             )
         if unindexed:
+            # HelloFresh's doing, as for a meal asked for (see _refuse_unusable_recipes).
             raise HelloFreshError(
                 f"Week {week.week_id} can't be saved: HelloFresh gave chosen meals without the "
                 f"course index the cart needs, so saving would drop them: "
@@ -560,17 +562,22 @@ class CartClientMixin(_ClientCore):
 
         ``menu`` is the week as just read from HelloFresh. A recipe in ``quantities`` gets that
         many portions; one left out keeps the portions it has in the box now, and one not in
-        the box yet gets one. An id the menu doesn't have (or has without a course index) is
-        refused with all such ids named, before anything is written.
+        the box yet gets one. An id the menu doesn't have, or has without a course index, is
+        refused with all such ids named, before anything is written (see
+        ``_refuse_unusable_recipes``).
         """
         quantities = quantities or {}
         by_id = {recipe.recipe_id: recipe for recipe in menu.recipes}
         meals: list[dict[str, int]] = []
         unknown: list[str] = []
+        unindexed: list[str] = []
         for recipe_id in recipe_ids:
             recipe = by_id.get(recipe_id)
-            if recipe is None or recipe.course_index is None:
+            if recipe is None:
                 unknown.append(str(recipe_id))
+                continue
+            if recipe.course_index is None:
+                unindexed.append(str(recipe_id))
                 continue
             quantity = quantities.get(recipe_id)
             if quantity is None:
@@ -578,11 +585,7 @@ class CartClientMixin(_ClientCore):
                     CartClientMixin._existing_recipe_quantity(recipe) if recipe.is_selected else 1
                 )
             meals.append({"index": recipe.course_index, "quantity": quantity})
-        if unknown:
-            raise HelloFreshInvalidRequestError(
-                f"Unknown recipes for week {menu.week_id} (or missing a course index): "
-                f"{', '.join(sorted(unknown))}"
-            )
+        _refuse_unusable_recipes(menu.week_id, unknown, unindexed)
         return meals
 
     @staticmethod
@@ -803,46 +806,72 @@ class CartClientMixin(_ClientCore):
         copy.raw["product"] = {**product, "handle": handle, "specs": specs}
         return copy
 
-    # How long a box this client wrote counts over a read still showing the box from before
-    # it. HelloFresh's read has been seen to lag a write by about a second; a read showing the
-    # old box this long after means the box was changed back elsewhere.
+    # How long after this client writes a box a read still showing a box from before the write
+    # is taken to lag it. HelloFresh's read has been seen to lag a write by about a second; a
+    # read showing an older box this long after means the box was changed back elsewhere.
     _WRITTEN_BOX_TTL = 120.0
 
     def _remember_written_box(
         self, week: HelloFreshWeek, built_on: str | None, written: str | None
     ) -> None:
-        """Note the box just written for ``week``, built on a read showing ``built_on``.
+        """Note the box just written for ``week``, over a read that showed ``built_on``.
 
-        When an earlier write is still remembered, a lagging read shows the box from before
-        THAT write, so its old box is kept.
+        The week's boxes are kept in the order they were written, from the box before the
+        first write: ``built_on``, or, while an earlier write is remembered, the boxes kept for
+        it. HelloFresh's read moves through them in that order, so a read showing any but the
+        last lags this client's writes (see ``_unseen_written_box``).
         """
         key = (week.week_id, week.subscription_id)
-        previous = self._written_boxes.get(key)
-        if previous is not None and time.monotonic() - previous[2] <= self._WRITTEN_BOX_TTL:
-            built_on = previous[0]
-        if not built_on or not written or built_on == written:
+        if not written:
             self._written_boxes.pop(key, None)
             return
-        self._written_boxes[key] = (built_on, written, time.monotonic())
+        previous = self._written_boxes.get(key)
+        if previous is not None and time.monotonic() - previous[1] <= self._WRITTEN_BOX_TTL:
+            boxes = previous[0]
+        else:
+            boxes = (built_on,) if built_on else ()
+        if not boxes or boxes[-1] != written:
+            boxes = (*boxes, written)
+        if len(boxes) < 2:
+            self._written_boxes.pop(key, None)
+            return
+        self._written_boxes[key] = (boxes, time.monotonic())
 
     def _unseen_written_box(
         self, fresh: HelloFreshWeek, subscription: HelloFreshSubscription
     ) -> str | None:
         """The box this client wrote for ``fresh``'s week, while HelloFresh's read lags it.
 
-        That is while the read still shows the box from before the write, within
-        ``_WRITTEN_BOX_TTL`` of it. Any other read ends it: the read shows the written box, or
-        a box changed elsewhere since, and is current either way.
+        The read lags while it shows one of the boxes from before the last write, within
+        ``_WRITTEN_BOX_TTL`` of it. It only moves forward through them, so the ones before the
+        box it shows are let go, the first time that box was written counting (2, 4 and back
+        to 2 people: a read showing 2 may not have the 4 yet). Once it can show nothing but
+        the box written, or it shows a box this client never wrote, it is current, and every
+        later read is believed: a box changed in the app since is not written over. Every
+        read of the weeks comes through here (``_note_weeks_read``), not only a write's.
         """
         key = (fresh.week_id, fresh.subscription_id)
         remembered = self._written_boxes.get(key)
         if remembered is None:
             return None
-        before, written, at = remembered
-        if (
-            time.monotonic() - at <= self._WRITTEN_BOX_TTL
-            and self._week_box_handle(fresh, subscription) == before
-        ):
-            return written
-        del self._written_boxes[key]
-        return None
+        boxes, at = remembered
+        shown = self._week_box_handle(fresh, subscription)
+        if time.monotonic() - at > self._WRITTEN_BOX_TTL or shown not in boxes:
+            del self._written_boxes[key]
+            return None
+        boxes = boxes[boxes.index(shown) :]
+        if len(boxes) < 2:
+            del self._written_boxes[key]
+            return None
+        self._written_boxes[key] = (boxes, at)
+        return boxes[-1] if shown != boxes[-1] else None
+
+    def _note_weeks_read(
+        self, weeks: Sequence[HelloFreshWeek], subscription: HelloFreshSubscription
+    ) -> None:
+        """Let a read of a subscription's weeks end the written boxes it shows are current."""
+        if not self._written_boxes:
+            return
+        for week in weeks:
+            if (week.week_id, week.subscription_id) in self._written_boxes:
+                self._unseen_written_box(week, subscription)

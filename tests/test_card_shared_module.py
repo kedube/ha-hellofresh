@@ -246,6 +246,29 @@ def test_broadcast_week_round_trips_through_storage() -> None:
     assert out == "2026-W20"
 
 
+def test_a_subscription_switch_is_kept_and_announced_for_its_account() -> None:
+    """A card mounting later reads the subscription from storage; mounted ones get the event,
+    with the account key their filter needs and the source that lets the sender skip it."""
+    out = _eval(
+        "globalThis.__events = [];"
+        'const cfg = {config_entry_id:"abc"};'
+        'S.broadcastSubscription(cfg, 8642086, "card-1");'
+        'S.broadcastSubscription(cfg, "");'
+        "const ev = globalThis.__events[0];"
+        "return [globalThis.__events.length, ev.type, ev.detail,"
+        " window.localStorage.getItem(S.subscriptionStorageKey(cfg)),"
+        " S.subscriptionStorageKey({}), S.eventMatchesAccount(ev.detail, cfg)];"
+    )
+    assert out == [
+        1,
+        "hellofresh-subscription-selected",
+        {"id": "8642086", "accountKey": "abc", "source": "card-1"},
+        "8642086",
+        "hellofresh:subscription:default",
+        True,
+    ]
+
+
 def test_refetch_interval_drops_to_the_watch_cadence_only_while_a_box_is_in_progress() -> None:
     """The card re-reads on the delivery-day watch cadence only while a box is on the road."""
     out = _eval(

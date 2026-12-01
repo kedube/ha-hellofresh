@@ -92,6 +92,8 @@ export const CARD_STYLES = `
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .hf-appactions { display: flex; align-items: center; gap: 6px; flex: none; }
+  /* The subscription switcher: as wide as its longest box name, up to a point. */
+  .hf-subselect { width: auto; max-width: min(320px, 46vw); height: 36px; text-overflow: ellipsis; }
   /* Full screen as the sidebar panel (hellofresh-panel.js): on phones the card runs edge to edge
      and its header carries the button that opens Home Assistant's sidebar. */
   .hf-menubtn { margin: 0 -6px 0 -8px; color: var(--hf-text); }
