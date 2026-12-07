@@ -2368,12 +2368,17 @@ def test_past_delivery_history_asks_recent_deliveries_only_when_past_deliveries_
     ]
 
 
-def test_past_delivery_history_follows_next_week_cursor() -> None:
+def test_past_delivery_history_follows_next_week_cursor(monkeypatch: pytest.MonkeyPatch) -> None:
     """The past-deliveries endpoint is paginated via its ``nextWeek`` cursor.
 
     A single page covers only ~4 recent weeks (~131 days of the most recent few pages); without
     following ``nextWeek`` older weeks have no recipe data and the card shows the wrong meals.
     """
+    # Pin "today" to the Monday after the newest fixture week (2026-W26). The cursor walk stops
+    # at a floor relative to today, so on the real clock the fixed weeks below age out of range.
+    monkeypatch.setattr(
+        "custom_components.hellofresh.client_history.local_today", lambda: date(2026, 6, 22)
+    )
     client = HelloFreshClient(session=object())  # type: ignore[arg-type]
     subscriptions = [HelloFreshSubscription(subscription_id="sub-1", meals_required=3)]
 
