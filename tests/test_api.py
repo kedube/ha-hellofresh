@@ -6229,6 +6229,8 @@ def test_reboot_uses_valid_access_token_when_proactive_refresh_fails() -> None:
 
         async def request(self, method: str, url: str, params=None, json=None, headers=None):
             nonlocal api_calls
+            if url.endswith("/login"):  # the sign-in page, loaded before a password login
+                return DummyResponse(200, {})
             api_calls += 1
             # The stored access token is still valid -> the API accepts it.
             assert (headers or {}).get("Authorization") == "Bearer stored-valid-token"
@@ -6324,11 +6326,21 @@ class _AuthFlowResponse:
         return self._text if self._text is not None else str(self._payload)
 
 
+class _SignInPage:
+    """The sign-in page a password login loads before it signs in, as a browser does."""
+
+    async def request(self, method, url, params=None, json=None, headers=None):
+        assert (method, url.rsplit("/", 1)[1]) == ("GET", "login")
+        return _AuthFlowResponse(
+            200, text="<!doctype html><title>Log in</title>", headers={"content-type": "text/html"}
+        )
+
+
 def test_rejected_login_raises_a_login_rejected_auth_error() -> None:
     """A 401 from /gw/login is still an auth error, distinguishable as a credential rejection."""
     from custom_components.hellofresh.api import HelloFreshLoginRejectedError  # noqa: PLC0415
 
-    class DummySession:
+    class DummySession(_SignInPage):
         async def post(self, url, params=None, json=None, headers=None, **_kwargs):
             if url.endswith("/gw/auth/token"):
                 return _AuthFlowResponse(200, {"access_token": "app"})
@@ -6480,7 +6492,7 @@ def test_refresh_falls_back_to_login_when_refresh_token_rejected() -> None:
     """A rejected /gw/refresh must fall through to a full login when credentials exist."""
     posts: list[str] = []
 
-    class DummySession:
+    class DummySession(_SignInPage):
         async def post(self, url: str, params=None, json=None, headers=None, **_kwargs):
             posts.append(url)
             if url.endswith("/gw/refresh"):
@@ -6540,7 +6552,7 @@ def test_refresh_without_credentials_raises_when_token_rejected() -> None:
 def _refresh_client(refresh_status: int, refresh_body: str, posts: list[str]) -> HelloFreshClient:
     """A client with stored credentials whose /gw/refresh answers with the given status."""
 
-    class DummySession:
+    class DummySession(_SignInPage):
         async def post(self, url: str, params=None, json=None, headers=None, **_kwargs):
             posts.append(url)
             if url.endswith("/gw/refresh"):
@@ -6611,7 +6623,7 @@ def test_login_requiring_a_password_reset_says_so() -> None:
         HelloFreshPasswordResetRequiredError,
     )
 
-    class DummySession:
+    class DummySession(_SignInPage):
         async def post(self, url, params=None, json=None, headers=None, **_kwargs):
             if url.endswith("/gw/auth/token"):
                 return _AuthFlowResponse(200, {"access_token": "app"})
@@ -6643,7 +6655,7 @@ def test_login_rate_limit_stops_posting_the_password() -> None:
 
     logins: list[str] = []
 
-    class DummySession:
+    class DummySession(_SignInPage):
         async def post(self, url, params=None, json=None, headers=None, **_kwargs):
             if url.endswith("/gw/auth/token"):
                 return _AuthFlowResponse(200, {"access_token": "app"})
@@ -6684,7 +6696,7 @@ def test_login_bot_block_raises_transient_error_not_auth_error() -> None:
     """
     posts: list[str] = []
 
-    class DummySession:
+    class DummySession(_SignInPage):
         async def post(self, url: str, params=None, json=None, headers=None, **_kwargs):
             posts.append(url)
             if url.endswith("/gw/auth/token"):
@@ -6721,7 +6733,7 @@ def test_login_cloudflare_warning_respects_diagnostics_option(
 ) -> None:
     """Only the opted-in warning includes bounded Cloudflare markers, never the body."""
 
-    class DummySession:
+    class DummySession(_SignInPage):
         async def post(self, url: str, params=None, json=None, headers=None, **_kwargs):
             if url.endswith("/gw/auth/token"):
                 return _AuthFlowResponse(200, {"access_token": "app-token"})
@@ -6812,7 +6824,7 @@ def test_cf_mitigated_header_marks_json_auth_response_as_challenge(caplog) -> No
 def test_auth_diagnostics_logs_successful_steps_without_secrets(caplog) -> None:
     """Successful login steps are logged at debug only, never as warnings (#13)."""
 
-    class DummySession:
+    class DummySession(_SignInPage):
         async def post(self, url: str, params=None, json=None, headers=None, **_kwargs):
             if url.endswith("/gw/auth/token"):
                 return _AuthFlowResponse(200, {"access_token": "private-app-token"})
@@ -6842,7 +6854,7 @@ def test_auth_diagnostics_logs_successful_steps_without_secrets(caplog) -> None:
 def test_auth_error_summary_does_not_log_reflected_credentials(caplog) -> None:
     """Server-controlled auth messages must not expose credentials in HA logs."""
 
-    class DummySession:
+    class DummySession(_SignInPage):
         async def post(self, url, params=None, json=None, headers=None, **_kwargs):
             if url.endswith("/gw/auth/token"):
                 return _AuthFlowResponse(200, {"access_token": "app-token"})
@@ -6870,7 +6882,7 @@ def test_auth_error_summary_does_not_log_reflected_credentials(caplog) -> None:
 def test_auth_success_requires_json_object(payload) -> None:
     """A malformed success response becomes a controlled authentication error."""
 
-    class DummySession:
+    class DummySession(_SignInPage):
         async def post(self, url, params=None, json=None, headers=None, **_kwargs):
             if url.endswith("/gw/auth/token"):
                 return _AuthFlowResponse(200, {"access_token": "app-token"})
@@ -6889,12 +6901,12 @@ def test_auth_success_requires_json_object(payload) -> None:
         loop.run_until_complete(client._async_login(force=True))
 
 
-@pytest.mark.parametrize("blocked_step", ["/gw/auth/token", "/gw/login"])
+@pytest.mark.parametrize("blocked_step", ["/gw/login"])
 def test_html_200_auth_response_starts_backoff(blocked_step, caplog) -> None:
     """A challenge page with HTTP 200 must not count as successful authentication."""
     posts = []
 
-    class DummySession:
+    class DummySession(_SignInPage):
         async def post(self, url, params=None, json=None, headers=None, **_kwargs):
             posts.append(url)
             if url.endswith(blocked_step):
@@ -6922,7 +6934,7 @@ def test_html_200_auth_response_starts_backoff(blocked_step, caplog) -> None:
 def test_app_token_timeout_is_nonfatal() -> None:
     """A transient app-token timeout does not prevent a working login request."""
 
-    class DummySession:
+    class DummySession(_SignInPage):
         async def post(self, url, params=None, json=None, headers=None, **_kwargs):
             if url.endswith("/gw/auth/token"):
                 raise TimeoutError("temporary timeout")
@@ -6993,7 +7005,7 @@ def test_bot_block_backoff_grows_and_is_shared_across_entries(monkeypatch) -> No
     posts: list[str] = []
     login_results = [403, 403, 200, 403]
 
-    class DummySession:
+    class DummySession(_SignInPage):
         async def post(self, url: str, params=None, json=None, headers=None, **_kwargs):
             posts.append(url)
             if url.endswith("/gw/auth/token"):
@@ -7080,18 +7092,73 @@ def test_backoff_is_shared_across_distinct_entry_sessions_on_one_loop() -> None:
     loop.close()
 
 
+_SIGNED_IN = {
+    "access_token": "user-token",
+    "refresh_token": "R-new",
+    "expires_in": 1800,
+    "refresh_expires_in": 5184000,
+    "token_type": "Bearer",
+}
+
+
+def _challenge(status: int) -> _AuthFlowResponse:
+    """Cloudflare's challenge, as it answers any request it challenges."""
+    return _AuthFlowResponse(
+        status,
+        text="<!DOCTYPE html><title>Just a moment...</title>",
+        headers={"cf-mitigated": "challenge", "content-type": "text/html"},
+    )
+
+
 @pytest.mark.parametrize("status", [200, 403, 429])
-def test_app_token_block_stops_login_and_starts_backoff(monkeypatch, status: int) -> None:
-    """A blocked gateway priming request must not be followed by a login attempt."""
+def test_a_challenged_app_token_does_not_stop_the_sign_in(monkeypatch, caplog, status) -> None:
+    """Cloudflare can challenge the app token and not the sign-in, which doesn't need it."""
     from custom_components.hellofresh import token_manager  # noqa: PLC0415
 
     monkeypatch.setattr(token_manager, "monotonic", lambda: 1000.0)
     posts: list[str] = []
 
-    class DummySession:
+    class DummySession(_SignInPage):
         async def post(self, url: str, params=None, json=None, headers=None, **_kwargs):
-            posts.append(url)
-            return _AuthFlowResponse(status, headers={"cf-mitigated": "challenge"})
+            posts.append(url.rsplit("/gw/", 1)[1])
+            if url.endswith("/gw/auth/token"):
+                return _challenge(status)
+            return _AuthFlowResponse(200, _SIGNED_IN)
+
+    client = HelloFreshClient(
+        session=DummySession(),  # type: ignore[arg-type]
+        username="user@example.com",
+        password="pw",
+    )
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    with caplog.at_level(logging.WARNING):
+        loop.run_until_complete(client._async_login(force=True))
+
+    assert posts == ["auth/token", "login"]
+    assert client._access_token == "user-token"
+    # No cooldown: only the sign-in's own answer can start one.
+    assert client._tokens._block_backoff.consecutive_blocks == 0
+    assert (
+        f"app-token request was challenged by bot protection (HTTP {status}); "
+        "signing in without it; cf-mitigated=challenge" in caplog.text
+    )
+    assert "sign-in succeeded although bot protection challenged the app-token request" in (
+        caplog.text
+    )
+
+
+def test_a_sign_in_challenged_after_the_app_token_starts_one_cooldown(monkeypatch) -> None:
+    """When Cloudflare challenges the sign-in too, its answer starts the cooldown, once."""
+    from custom_components.hellofresh import token_manager  # noqa: PLC0415
+
+    monkeypatch.setattr(token_manager, "monotonic", lambda: 1000.0)
+    posts: list[str] = []
+
+    class DummySession(_SignInPage):
+        async def post(self, url: str, params=None, json=None, headers=None, **_kwargs):
+            posts.append(url.rsplit("/gw/", 1)[1])
+            return _challenge(403)
 
     client = HelloFreshClient(
         session=DummySession(),  # type: ignore[arg-type]
@@ -7103,9 +7170,145 @@ def test_app_token_block_stops_login_and_starts_backoff(monkeypatch, status: int
     with pytest.raises(HelloFreshBotBlockedError):
         loop.run_until_complete(client._async_login(force=True))
 
-    assert len(posts) == 1
-    assert posts[0].endswith("/gw/auth/token")
+    assert posts == ["auth/token", "login"]
+    assert client._tokens._block_backoff.consecutive_blocks == 1
     assert client._tokens._block_backoff.next_attempt_at == 1300
+
+
+def test_the_sign_in_page_is_loaded_first_like_a_browser() -> None:
+    """A password sign-in loads the regional sign-in page as a top-level page first."""
+    calls: list[tuple[str, str, dict]] = []
+
+    class DummySession:
+        async def request(self, method, url, params=None, json=None, headers=None):
+            calls.append((method, url, headers or {}))
+            return _AuthFlowResponse(
+                200, text="<!doctype html>", headers={"content-type": "text/html"}
+            )
+
+        async def post(self, url: str, params=None, json=None, headers=None, **_kwargs):
+            calls.append(("POST", url, headers or {}))
+            return _AuthFlowResponse(200, _SIGNED_IN)
+
+    client = HelloFreshClient(
+        session=DummySession(),  # type: ignore[arg-type]
+        country="ca",
+        username="user@example.com",
+        password="pw",
+    )
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    loop.run_until_complete(client._async_login(force=True))
+
+    assert [(method, url) for method, url, _ in calls] == [
+        ("GET", "https://www.hellofresh.ca/login"),
+        ("POST", "https://www.hellofresh.ca/gw/auth/token"),
+        ("POST", "https://www.hellofresh.ca/gw/login"),
+    ]
+    page = calls[0][2]
+    assert page["Sec-Fetch-Mode"] == "navigate"
+    assert page["Sec-Fetch-Dest"] == "document"
+    assert page["Accept-Language"] == "en-CA,en;q=0.9"
+    assert "Authorization" not in page
+
+
+@pytest.mark.parametrize("page", ["challenge", "error", "timeout"])
+def test_the_sign_in_page_never_stops_the_sign_in(monkeypatch, caplog, page) -> None:
+    """A challenged, failed or unreachable sign-in page is logged and the sign-in goes on."""
+    from custom_components.hellofresh import token_manager  # noqa: PLC0415
+
+    monkeypatch.setattr(token_manager, "monotonic", lambda: 1000.0)
+    posts: list[str] = []
+
+    class DummySession:
+        async def request(self, method, url, params=None, json=None, headers=None):
+            if page == "timeout":
+                raise TimeoutError
+            if page == "error":
+                return _AuthFlowResponse(502, text="<html>Bad gateway</html>")
+            return _challenge(403)
+
+        async def post(self, url: str, params=None, json=None, headers=None, **_kwargs):
+            posts.append(url.rsplit("/gw/", 1)[1])
+            if url.endswith("/gw/auth/token"):
+                return _AuthFlowResponse(200, {"access_token": "app-token"})
+            return _AuthFlowResponse(200, _SIGNED_IN)
+
+    client = HelloFreshClient(
+        session=DummySession(),  # type: ignore[arg-type]
+        username="user@example.com",
+        password="pw",
+    )
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    with caplog.at_level(logging.WARNING):
+        loop.run_until_complete(client._async_login(force=True))
+
+    assert posts == ["auth/token", "login"]
+    assert client._access_token == "user-token"
+    assert client._tokens._block_backoff.consecutive_blocks == 0
+    challenged = page == "challenge"
+    assert ("sign-in page was challenged by bot protection (HTTP 403)" in caplog.text) is challenged
+    assert (
+        "sign-in succeeded although bot protection challenged the sign-in page" in caplog.text
+    ) is (challenged)
+
+
+def test_a_sign_in_past_two_challenges_names_both(caplog) -> None:
+    """The success line names everything Cloudflare challenged on the way."""
+
+    class DummySession:
+        async def request(self, method, url, params=None, json=None, headers=None):
+            return _challenge(403)
+
+        async def post(self, url: str, params=None, json=None, headers=None, **_kwargs):
+            if url.endswith("/gw/auth/token"):
+                return _challenge(403)
+            return _AuthFlowResponse(200, _SIGNED_IN)
+
+    client = HelloFreshClient(
+        session=DummySession(),  # type: ignore[arg-type]
+        username="user@example.com",
+        password="pw",
+    )
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    with caplog.at_level(logging.WARNING):
+        loop.run_until_complete(client._async_login(force=True))
+
+    assert (
+        "sign-in succeeded although bot protection challenged the sign-in page and the "
+        "app-token request" in caplog.text
+    )
+
+
+def test_challenges_before_the_sign_in_stay_out_of_the_log_without_diagnostics(caplog) -> None:
+    """With authentication diagnostics off, the challenges are logged at debug level only."""
+
+    class DummySession:
+        async def request(self, method, url, params=None, json=None, headers=None):
+            return _challenge(403)
+
+        async def post(self, url: str, params=None, json=None, headers=None, **_kwargs):
+            if url.endswith("/gw/auth/token"):
+                return _challenge(403)
+            return _AuthFlowResponse(200, _SIGNED_IN)
+
+    client = HelloFreshClient(
+        session=DummySession(),  # type: ignore[arg-type]
+        username="user@example.com",
+        password="pw",
+        log_auth_diagnostics=False,
+    )
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    with caplog.at_level(logging.WARNING):
+        loop.run_until_complete(client._async_login(force=True))
+
+    assert client._access_token == "user-token"
+    assert [
+        record.getMessage() for record in caplog.records if record.levelno >= logging.WARNING
+    ] == []
 
 
 def test_data_cloudflare_block_pauses_calls_without_refresh(monkeypatch) -> None:

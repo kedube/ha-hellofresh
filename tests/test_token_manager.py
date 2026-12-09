@@ -59,9 +59,10 @@ def _html(status: int, body: str = GATEWAY_ERROR_PAGE) -> AuthResponse:
 class _Session:
     """An aiohttp-like session answering from a script, and recording what was sent.
 
-    ``answers`` maps an endpoint ("refresh", "auth/token", "login", "auth/email/status", or
-    "data" for every data request) to a response, an exception to raise, or a callable
-    returning either. An endpoint without an answer gets a plain success.
+    ``answers`` maps an endpoint ("refresh", "auth/token", "login", "auth/email/status",
+    "page" for the sign-in page a password sign-in loads first, or "data" for every data
+    request) to a response, an exception to raise, or a callable returning either. An endpoint
+    without an answer gets a plain success.
     """
 
     def __init__(self, **answers) -> None:
@@ -69,6 +70,7 @@ class _Session:
         self.posts: list[str] = []
         self.sent: list[dict] = []
         self.data_requests: list[str] = []
+        self.page_loads = 0
 
     async def _answer(self, endpoint: str):
         answer = self.answers.get(endpoint, _ok())
@@ -87,6 +89,9 @@ class _Session:
         return await self._answer(endpoint)
 
     async def request(self, method, url, params=None, json=None, headers=None, **kwargs):
+        if url.endswith("/login"):
+            self.page_loads += 1
+            return await self._answer("page")
         self.data_requests.append((headers or {}).get("Authorization", ""))
         return await self._answer("data")
 
@@ -301,6 +306,7 @@ async def test_a_refused_password_is_not_posted_again(clock) -> None:
         clock.advance(900)
 
     assert session.posts == ["refresh", "auth/token", "login"]
+    assert session.page_loads == 1  # the sign-in page, once, before that one sign-in
     assert session.data_requests == []  # nor a data request that could only get a 401
     assert all(error is errors[0] for error in errors)  # the same error, every time
 

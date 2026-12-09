@@ -1016,7 +1016,7 @@ def test_every_header_the_integration_sends_has_a_pinned_position() -> None:
 
 
 def test_login_and_app_token_each_use_their_pinned_chrome_order(monkeypatch) -> None:
-    """The sign-in POST and the app-token POST go out from sessions pinned to their own order."""
+    """The sign-in page, the app-token POST and the sign-in POST each use their own order."""
     from custom_components.hellofresh.token_manager import TokenManager  # noqa: PLC0415
 
     seen: list[dict] = []
@@ -1037,7 +1037,12 @@ def test_login_and_app_token_each_use_their_pinned_chrome_order(monkeypatch) -> 
     )
     _run(tokens._async_login(force=True))
 
-    app_token, login = seen
+    page, app_token, login = seen
+    assert (page["method"], page["url"]) == ("GET", "https://www.hellofresh.com/login")
+    assert page["curl_options"] == {
+        "HTTPHEADER_ORDER": tls_transport._CHROME_NAVIGATION_HEADER_ORDER
+    }
+    assert page["headers"]["Sec-Fetch-Mode"] == "navigate"
     assert app_token["url"].endswith("/gw/auth/token")
     assert list(app_token["params"]) == ["client_id", "grant_type"]  # the web app's order
     assert app_token["curl_options"] == {
