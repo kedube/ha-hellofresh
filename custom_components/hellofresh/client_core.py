@@ -43,6 +43,7 @@ from .token_manager import (
     _BROWSER_CLIENT_HINTS,
     _BROWSER_DEVICE_HINTS,
     _BROWSER_FETCH_HEADERS,
+    _BROWSER_NAVIGATION_HEADERS,
     _BROWSER_USER_AGENT,
     TokenManager,
     _browser_accept_language,
@@ -194,24 +195,6 @@ _DEFAULT_HEADERS = {
     **_BROWSER_DEVICE_HINTS,
 }
 
-# A top-level page load, with the values Chrome sends for one (curl_cffi's chrome150 preset,
-# matched by Chrome 154): typed-URL fetch metadata with no Origin or Referer, the document
-# Accept and the highest priority. A normal page load sends no cache headers.
-_NAVIGATION_HEADERS = {
-    **_BROWSER_CLIENT_HINTS,
-    "Upgrade-Insecure-Requests": "1",
-    "User-Agent": _BROWSER_USER_AGENT,
-    "Accept": (
-        "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,"
-        "image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
-    ),
-    "Sec-Fetch-Site": "none",
-    "Sec-Fetch-Mode": "navigate",
-    "Sec-Fetch-User": "?1",
-    "Sec-Fetch-Dest": "document",
-    "Accept-Encoding": _BROWSER_FETCH_HEADERS["Accept-Encoding"],
-    "Priority": "u=0, i",
-}
 
 # Next.js data routes: the router fetches them as XHRs, unlike the pages they belong to.
 _NEXT_DATA_PREFIX = "/_next/data/"
@@ -841,7 +824,11 @@ class _ClientCore(HelloFreshPayloadNormalizer):
                 "x-nextjs-data": "1",
                 **(extra_headers or {}),
             }
-        return {**_NAVIGATION_HEADERS, "Accept-Language": accept_language, **(extra_headers or {})}
+        return {
+            **_BROWSER_NAVIGATION_HEADERS,
+            "Accept-Language": accept_language,
+            **(extra_headers or {}),
+        }
 
     async def _async_get_json(
         self,

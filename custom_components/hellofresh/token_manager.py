@@ -46,6 +46,7 @@ from .parsers import coerce_int, decode_jwt_claims
 from .tls_transport import (
     AuthResponse,
     async_auth_post,
+    async_request,
     impersonated_chrome_major,
     tls_impersonation_available,
 )
@@ -390,6 +391,26 @@ _BROWSER_FETCH_HEADERS = {
     "Accept-Encoding": _browser_accept_encoding(),
 }
 
+# A top-level page load, with the values Chrome sends for one (curl_cffi's chrome150 preset,
+# matched by Chrome 154): typed-URL fetch metadata with no Origin or Referer, the document
+# Accept and the highest priority. A normal page load sends no cache headers. Used for the
+# public menu pages and for the sign-in page loaded before signing in.
+_BROWSER_NAVIGATION_HEADERS = {
+    **_BROWSER_CLIENT_HINTS,
+    "Upgrade-Insecure-Requests": "1",
+    "User-Agent": _BROWSER_USER_AGENT,
+    "Accept": (
+        "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,"
+        "image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+    ),
+    "Sec-Fetch-Site": "none",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-User": "?1",
+    "Sec-Fetch-Dest": "document",
+    "Accept-Encoding": _BROWSER_FETCH_HEADERS["Accept-Encoding"],
+    "Priority": "u=0, i",
+}
+
 # The viewport client hints Chrome sends on every same-origin XHR once the site has asked for
 # them (HelloFresh's pages do). A common Windows desktop, matching the User-Agent.
 _BROWSER_DEVICE_HINTS = {
@@ -499,19 +520,29 @@ def _has_cf_challenge_page(body: str) -> bool:
     return _CF_CHALLENGE_BODY_RE.search(body[:_CF_CHALLENGE_BODY_SCAN_CHARS]) is not None
 
 
-def _looks_like_auth_block(response: Any, body: str) -> bool:
-    """Tell a bot-protection block from a request that merely failed.
+def _is_cloudflare_block(response: Any, body: str) -> bool:
+    """Return whether Cloudflare marked this answer as its own challenge or block.
 
     Cloudflare marks its own answers: the ``cf-mitigated: challenge`` header, error 1010 or
-    1020, or its challenge page. Without a marker, an HTML page counts only on the statuses a
-    block comes with. Every HTML response used to count, so a gateway's ordinary 502 page
-    paused all requests for five minutes to an hour.
+    1020, or its challenge page. A page load can only be judged by these, since the page
+    itself is HTML.
     """
-    if (
+    return (
         _has_cf_challenge(response)
         or _cf_error_code(body) in {"1010", "1020"}
         or _has_cf_challenge_page(body)
-    ):
+    )
+
+
+def _looks_like_auth_block(response: Any, body: str) -> bool:
+    """Tell a bot-protection block from a request that merely failed.
+
+    Cloudflare's own markers count first (see ``_is_cloudflare_block``). Without one, an HTML
+    answer from the JSON API counts only on the statuses a block comes with. Every HTML
+    response used to count, so a gateway's ordinary 502 page paused all requests for five
+    minutes to an hour.
+    """
+    if _is_cloudflare_block(response, body):
         return True
     if getattr(response, "status", None) not in _HTML_BLOCK_STATUSES:
         return False
@@ -1114,8 +1145,10 @@ class TokenManager:
     async def _async_login(self, force: bool) -> None:
         """Authenticate with username/password via the /gw auth gateway.
 
-        Mirrors the web app: fetch an anonymous app token, then POST credentials to
-        ``/gw/login``. The returned auth object carries a fresh access + refresh token.
+        Mirrors the web app: load the sign-in page, fetch an anonymous app token, then POST
+        credentials to ``/gw/login``. The returned auth object carries a fresh access + refresh
+        token. Only ``/gw/login``'s own answer decides the outcome: a challenge on the page or
+        the app token is logged and the sign-in carries on, since neither is needed to sign in.
         """
         if not self._has_credentials:
             if force:
@@ -1135,7 +1168,14 @@ class TokenManager:
                 "HelloFresh sign-in is temporarily locked after too many attempts; "
                 f"not retrying for {locked_for} seconds"
             )
-        await self._async_fetch_app_token()
+        challenged = [
+            step
+            for step, was_challenged in (
+                ("sign-in page", await self._async_load_sign_in_page()),
+                ("app-token request", await self._async_fetch_app_token()),
+            )
+            if was_challenged
+        ]
 
         try:
             response = await async_auth_post(
@@ -1216,6 +1256,13 @@ class TokenManager:
         self._apply_auth_object(payload, context="login")
         self._log_auth_success("/gw/login", response.status)
         self._block_backoff.reset_after_success()
+        if challenged:
+            # Worth knowing: it shows that signing in can get past a challenge on these.
+            _LOGGER.log(
+                logging.WARNING if self._log_auth_diagnostics else logging.DEBUG,
+                "HelloFresh sign-in succeeded although bot protection challenged the %s",
+                " and the ".join(challenged),
+            )
 
     @property
     def _login_locked_until(self) -> float:
@@ -1255,14 +1302,54 @@ class TokenManager:
         _LOGGER.debug("HelloFresh email check answered registered=%s", registered)
         return registered if isinstance(registered, bool) else None
 
-    async def _async_fetch_app_token(self) -> None:
-        """Fetch the anonymous app token the web app obtains before login.
+    async def _async_load_sign_in_page(self) -> bool:
+        """Load the sign-in page, as a browser does before it signs in; True if challenged.
+
+        A browser has the page's cookies, Cloudflare's among them, by the time it posts the
+        app-token request and the sign-in. The entry's curl sessions share one cookie jar, so
+        the requests after this carry them too. Nothing on the page is read. Any failure is
+        logged and the sign-in carries on, since ``/gw/login`` does not need the page.
+        """
+        url = f"{self._base_url}/login"
+        try:
+            response = await async_request(
+                self._session,
+                "GET",
+                url,
+                headers={
+                    **_BROWSER_NAVIGATION_HEADERS,
+                    "Accept-Language": _browser_accept_language(api_locale(self._country)),
+                },
+                use_curl_cffi_headers=self._use_curl_cffi_headers,
+                navigation=True,
+            )
+            body = await _async_body_text(response)
+        except (ClientError, TimeoutError) as err:
+            _LOGGER.debug("HelloFresh sign-in page did not load (non-fatal): %s", _error_name(err))
+            return False
+        # The page is HTML, so only Cloudflare's own markers say it was challenged.
+        if _is_cloudflare_block(response, body):
+            _LOGGER.log(
+                logging.WARNING if self._log_auth_diagnostics else logging.DEBUG,
+                "HelloFresh sign-in page was challenged by bot protection (HTTP %s); "
+                "signing in anyway%s",
+                response.status,
+                self._auth_log_details(response, body),
+            )
+            return True
+        _LOGGER.debug("HelloFresh sign-in page returned HTTP %s", response.status)
+        return False
+
+    async def _async_fetch_app_token(self) -> bool:
+        """Fetch the anonymous app token the web app obtains before login; True if challenged.
 
         Observed as ``POST /gw/auth/token?grant_type=client_credentials&client_id=senf``.
         The response is not retained -- the app token only primes the gateway; the
         user-scoped token comes from /gw/login. A failure here is non-fatal: log and
         continue, since /gw/login was observed to succeed without an Authorization header.
-        Only a bot-protection block stops the login that would follow.
+        That includes a bot-protection challenge, which starts no cooldown: Cloudflare can
+        challenge this request and not the sign-in, and if it challenges the sign-in too,
+        that answer starts the cooldown.
         """
         self._block_backoff.raise_if_blocked()
         try:
@@ -1277,19 +1364,28 @@ class TokenManager:
         except (ClientError, TimeoutError) as err:
             self._log_transport_error("/gw/auth/token", err)
             _LOGGER.debug("HelloFresh app-token request errored (non-fatal): %s", _error_name(err))
-            return
+            return False
         # A challenge page can come with any status, 200 included, so every answer is checked.
         body = await _async_body_text(response)
-        self._raise_if_bot_block("app-token request", response, body)
+        if _looks_like_auth_block(response, body):
+            _LOGGER.log(
+                logging.WARNING if self._log_auth_diagnostics else logging.DEBUG,
+                "HelloFresh app-token request was challenged by bot protection (HTTP %s); "
+                "signing in without it%s",
+                response.status,
+                self._auth_log_details(response, body),
+            )
+            return True
         if response.status < _HTTP_REDIRECT:
             self._log_auth_success("/gw/auth/token", response.status)
-            return
+            return False
         _LOGGER.log(
             logging.WARNING if self._log_auth_diagnostics else logging.DEBUG,
             "HelloFresh app-token request returned HTTP %s (non-fatal)%s",
             response.status,
             self._auth_log_details(response, body),
         )
+        return False
 
     async def _async_auth_payload(
         self, response: ClientResponse | AuthResponse, context: str
