@@ -46,7 +46,7 @@ _LOGGER = logging.getLogger(__name__)
 # installed curl_cffi knows about; pinning a specific version (e.g. "chrome131") risks breaking
 # when the dependency is upgraded and that token is dropped, so the rolling alias is preferred.
 # At import it is resolved to the concrete target (e.g. "chrome150") so the request headers can
-# claim the same Chrome version the TLS fingerprint does (see impersonated_chrome_major).
+# claim a Chrome version that sends that TLS fingerprint (see impersonated_chrome_major).
 _IMPERSONATE_TARGET = "chrome"
 _IMPERSONATE_TARGET_RE = re.compile(r"chrome(\d+)")
 
@@ -233,8 +233,8 @@ _CURL_ACCEPT_ENCODING = "gzip, deflate, br, zstd"
 _CURL_BODY_METHODS = frozenset({"POST", "PUT", "PATCH"})
 
 # The Chrome major version the "chrome" alias resolves to in the installed curl_cffi, or None
-# without curl_cffi. A User-Agent claiming a different Chrome than the TLS/HTTP2 fingerprint is
-# a bot tell, and it drifted silently before: curl_cffi 0.16.3 moved the alias to Chrome 150
+# without curl_cffi. A User-Agent claiming a Chrome that does not send the TLS/HTTP2 fingerprint
+# is a bot tell, and it drifted silently before: curl_cffi 0.16.3 moved the alias to Chrome 150
 # while the headers still said 138.
 _IMPERSONATED_CHROME_MAJOR: int | None = None
 if _ASYNC_SESSION_CLS is not None:

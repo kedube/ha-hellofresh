@@ -290,15 +290,35 @@ _REFRESH_FAILURE_REUSE_SECONDS = 60
 #
 # We present as Google Chrome on Windows. Notes on staying internally consistent, since
 # mismatched fields are exactly what bot-protection fingerprinting looks for:
-#   * The Chrome major version MUST match across the TLS/HTTP2 fingerprint, the UA string and
-#     the Sec-CH-UA brand list. It is the version curl_cffi impersonates (resolved at import,
-#     so a curl_cffi upgrade moves all three together), else the fallback below.
+#   * The UA string and the Sec-CH-UA brand list MUST claim a Chrome that sends the TLS/HTTP2
+#     fingerprint curl_cffi impersonates (resolved at import, so a curl_cffi upgrade moves them
+#     together): the newest release known to send it (see _chrome_major_for), else the
+#     fallback below.
 #   * Only the low-entropy client hints are sent: on HelloFresh's /gw XHRs real Chrome sends
 #     no others (HAR, Chrome 153), despite the site's Accept-CH asking for more.
 # Without curl_cffi the TLS fingerprint is aiohttp's, not Chrome's, so the fallback only needs
 # to be a plausible current Chrome; bump it when raising the curl_cffi requirement.
-_FALLBACK_CHROME_MAJOR_VERSION = 150
-_CHROME_MAJOR_VERSION = impersonated_chrome_major() or _FALLBACK_CHROME_MAJOR_VERSION
+_FALLBACK_CHROME_MAJOR_VERSION = 151
+
+# Newer Chrome releases that send the same TLS and HTTP/2 fingerprint as a curl_cffi target,
+# keyed by the target's major. curl_cffi adds a target when the fingerprint changes or for
+# another OS, so a later release can match an earlier target exactly. Chrome 151 does
+# chrome150's: the same JA4 (t13d1516h2_8daaf6152771_806a8c22fdea), cipher, extension,
+# group and signature lists and HTTP/2 settings, compared through curl_cffi 0.17.1's chrome151
+# target. Chrome 152 added the trust_anchors extension (t13d1517...), which curl_cffi 0.16
+# cannot send, so it is not listed. Home Assistant pins cffi 2.0.0, which keeps curl_cffi
+# 0.17 and its chrome152 out.
+_NEWER_CHROME_WITH_SAME_FINGERPRINT = {150: 151}
+
+
+def _chrome_major_for(impersonated: int | None) -> int:
+    """Return the Chrome major the headers claim over curl_cffi's impersonated one."""
+    if impersonated is None:
+        return _FALLBACK_CHROME_MAJOR_VERSION
+    return _NEWER_CHROME_WITH_SAME_FINGERPRINT.get(impersonated, impersonated)
+
+
+_CHROME_MAJOR_VERSION = _chrome_major_for(impersonated_chrome_major())
 
 
 def _sec_ch_ua(major: int) -> str:
@@ -306,7 +326,8 @@ def _sec_ch_ua(major: int) -> str:
 
     Chrome rotates the list with its major version (Chromium's GREASE algorithm): the "Not A
     Brand" spelling, its version and the order of the three brands all change, so a fixed string
-    matches one release only. Checked against Chrome 153 itself and curl_cffi's chrome150.
+    matches one release only. Checked against Chrome 153 itself and curl_cffi's chrome150 and
+    chrome151.
     """
     chars = " (:-./);=?_"
     grease = f'"Not{chars[major % 11]}A{chars[(major + 1) % 11]}Brand";v="{("8", "99", "24")[major % 3]}"'
