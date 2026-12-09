@@ -6,6 +6,8 @@ Notable changes for each tagged release. Versions correspond to git tags and to 
 version heading and publishes it as the release's Highlights.
 
 ## Unreleased
+
+## 4.30 — 2026-12-09
 ### Sign-in and connection
 - **Signing in tries harder where HelloFresh's bot protection steps in (#26).** Signing in with
   your email and password now loads HelloFresh's sign-in page first, as a browser does, so the
