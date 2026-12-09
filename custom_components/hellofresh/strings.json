@@ -37,6 +37,23 @@
           "log_auth_diagnostics": "When enabled, log failed login and token refresh attempts, including any Cloudflare challenge flag, error code, and Ray ID. Successful steps are logged only at debug level. The added diagnostic fields contain no raw response body or credentials. On by default."
         }
       },
+      "bot_blocked": {
+        "title": "Sign-in blocked by bot protection",
+        "description": "HelloFresh's bot protection blocked this sign-in before your email and password were checked, so this isn't a password problem.\n\nYou can try again in a few minutes, or finish now with an access token from your browser. Your email and password are saved with the token, so Home Assistant can sign in with them by itself when the token runs out.",
+        "menu_options": {
+          "credentials": "Try signing in again",
+          "reauth_confirm": "Try signing in again",
+          "reconfigure_confirm": "Try signing in again",
+          "blocked_token": "Finish with an access token from my browser"
+        }
+      },
+      "blocked_token": {
+        "title": "Finish with an access token",
+        "description": "In a desktop browser, sign in at your HelloFresh website ({site_example}) as **{email}**, then copy the **`apiV2Auth`** cookie: open the developer tools (right-click → **Inspect**, or **F12**), open the cookies view — **Chrome / Edge:** **Application** → **Cookies**; **Firefox:** **Storage** → **Cookies** — select your HelloFresh site, and copy the cookie's **Value**.\n\nHome Assistant connects with the token now and keeps your email and password with it, to sign in by itself when the token runs out.",
+        "data": {
+          "token": "apiV2Auth token"
+        }
+      },
       "reauth_confirm": {
         "title": "Reconnect to HelloFresh",
         "description": "Enter your HelloFresh account email and password to restore access.",
@@ -74,6 +91,8 @@
       "cannot_connect": "Could not connect",
       "bot_blocked": "HelloFresh's bot protection blocked this sign-in, so your email and password weren't checked. Try again in a few minutes. If it keeps happening, add HelloFresh with the \"Access token (advanced)\" option instead.",
       "bot_blocked_token": "HelloFresh's bot protection blocked this request, so your token wasn't checked. Try again in a few minutes.",
+      "token_other_account": "This token is for a different HelloFresh account than {email}. Copy it while signed in to HelloFresh as {email}.",
+      "token_account_unknown": "HelloFresh didn't say which account this token belongs to, so it can't be saved with your email and password. Try again in a moment.",
       "invalid_auth": "Invalid authentication",
       "email_not_registered": "HelloFresh has no account with this email address in the selected country. Check the address and that the country is the one your account is in.",
       "password_reset_required": "Your HelloFresh password has expired. Follow the instructions HelloFresh sent to your email to update it, then enter the new password here.",

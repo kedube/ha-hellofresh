@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from homeassistant import config_entries
@@ -146,6 +147,19 @@ def _entry_data_from_credentials(
     }
 
 
+@dataclass(frozen=True)
+class _BlockedSignIn:
+    """An email-and-password sign-in that bot protection blocked, kept to finish with a token.
+
+    ``retry_step`` is the form it came from, which "Try signing in again" goes back to.
+    """
+
+    username: str
+    password: str
+    country: str
+    retry_step: str
+
+
 class HelloFreshConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for HelloFresh."""
 
@@ -161,6 +175,9 @@ class HelloFreshConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # HelloFresh has spent the pasted one by then, so another attempt with the same paste
         # starts from these instead (see _async_validate_token).
         self._rotated_tokens: dict[str, dict[str, Any]] = {}
+        # The sign-in bot protection blocked last, while the flow offers to finish it with a
+        # browser token (see async_step_bot_blocked).
+        self._blocked_sign_in: _BlockedSignIn | None = None
 
     async def async_step_user(self, user_input: dict[str, str] | None = None):
         """Present a menu choosing how to authenticate."""
@@ -187,15 +204,24 @@ class HelloFreshConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
             if result is not None:
                 return result
+            if errors.get("base") == "bot_blocked":
+                return await self._async_offer_token(
+                    "credentials", user_input[CONF_USERNAME], user_input[CONF_PASSWORD], country
+                )
 
+        blocked = self._blocked_sign_in
         return self.async_show_form(
             step_id="credentials",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_COUNTRY, default=DEFAULT_COUNTRY): vol.In(
+                    # The country and email of a blocked sign-in, when it is tried again.
+                    vol.Required(CONF_COUNTRY, default=self._selected_country): vol.In(
                         sorted(COUNTRY_BASE_URLS)
                     ),
-                    vol.Required(CONF_USERNAME): str,
+                    vol.Required(
+                        CONF_USERNAME,
+                        description={"suggested_value": blocked.username} if blocked else None,
+                    ): str,
                     vol.Required(CONF_PASSWORD): str,
                     vol.Optional(
                         CONF_LOG_AUTH_DIAGNOSTICS,
@@ -307,6 +333,13 @@ class HelloFreshConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     ),
                     title=f"HelloFresh ({country.upper()})",
                     reason="reconfigure_successful",
+                )
+            if errors.get("base") == "bot_blocked":
+                return await self._async_offer_token(
+                    "reconfigure_confirm",
+                    user_input[CONF_USERNAME],
+                    user_input[CONF_PASSWORD],
+                    country,
                 )
 
         return self.async_show_form(
@@ -440,6 +473,13 @@ class HelloFreshConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
             if result is not None:
                 return result
+            if errors.get("base") == "bot_blocked":
+                return await self._async_offer_token(
+                    "reauth_confirm",
+                    user_input[CONF_USERNAME],
+                    user_input[CONF_PASSWORD],
+                    self._selected_country,
+                )
 
         return self.async_show_form(
             step_id="reauth_confirm",
@@ -482,6 +522,100 @@ class HelloFreshConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="reauth_token",
             data_schema=vol.Schema({vol.Required(CONF_TOKEN): str}),
             errors=errors,
+        )
+
+    async def _async_offer_token(
+        self, retry_step: str, username: str, password: str, country: str
+    ) -> config_entries.ConfigFlowResult:
+        """Keep a blocked sign-in and offer to finish it with a browser token."""
+        self._blocked_sign_in = _BlockedSignIn(username, password, country, retry_step)
+        return await self.async_step_bot_blocked()
+
+    async def async_step_bot_blocked(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Bot protection blocked the sign-in: try again, or finish with a browser token."""
+        blocked = self._blocked_sign_in
+        if blocked is None:  # only a blocked sign-in leads here
+            return await self.async_step_user()
+        return self.async_show_menu(
+            step_id="bot_blocked", menu_options=[blocked.retry_step, "blocked_token"]
+        )
+
+    async def async_step_blocked_token(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Finish a blocked email-and-password sign-in with a token from the browser.
+
+        The token connects the entry now. The email and password are stored with it, as any
+        email-and-password entry's are, so the integration signs in with them by itself once
+        the token runs out. They were never checked, which is why the token has to be the
+        same account's: a later sign-in with them would otherwise move the entry to another
+        account. A wrong password is refused at that sign-in and asks for reauthentication.
+        """
+        blocked = self._blocked_sign_in
+        if blocked is None:  # only a blocked sign-in leads here
+            return await self.async_step_user()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            token_data = token_payload_to_entry_data(user_input.get(CONF_TOKEN))
+            if token_data is None:
+                errors["base"] = "invalid_token"
+            else:
+                account = await self._async_validate_token(
+                    blocked.country, token_data, errors, expected_email=blocked.username
+                )
+                if account is not None:
+                    return await self._async_finish_blocked_sign_in(blocked, account, token_data)
+
+        return self.async_show_form(
+            step_id="blocked_token",
+            data_schema=vol.Schema({vol.Required(CONF_TOKEN): str}),
+            description_placeholders={
+                "email": blocked.username,
+                # Hassfest forbids literal URLs in translation strings.
+                "site_example": COUNTRY_BASE_URLS.get(
+                    blocked.country, COUNTRY_BASE_URLS[DEFAULT_COUNTRY]
+                ),
+            },
+            errors=errors,
+        )
+
+    async def _async_finish_blocked_sign_in(
+        self,
+        blocked: _BlockedSignIn,
+        account: dict[str, object],
+        token_data: dict[str, object],
+    ) -> config_entries.ConfigFlowResult:
+        """Store the token with the blocked sign-in's email and password, as its flow would.
+
+        The data is replaced, not merged: timing fields of the old token that the pasted one
+        lacks would otherwise date the new token.
+        """
+        country = blocked.country
+        data = _entry_data_from_credentials(blocked.username, blocked.password, country, token_data)
+        if self._reauth_entry is not None:
+            await self._async_guard_same_account(self._reauth_entry, country, account)
+            return self.async_update_reload_and_abort(
+                self._reauth_entry, data=data, reason="reauth_successful"
+            )
+        if self._reconfigure_entry is not None:
+            unique_id = await self._async_guard_same_account(
+                self._reconfigure_entry, country, account, new_unique_id=True
+            )
+            return self.async_update_reload_and_abort(
+                self._reconfigure_entry,
+                unique_id=unique_id,
+                data=data,
+                title=f"HelloFresh ({country.upper()})",
+                reason="reconfigure_successful",
+            )
+        await self.async_set_unique_id(_account_unique_id(country, account))
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(
+            title=f"HelloFresh ({country.upper()})",
+            data=data,
+            options={CONF_LOG_AUTH_DIAGNOSTICS: self._initial_log_auth_diagnostics},
         )
 
     async def _async_finish_user_auth(
@@ -586,6 +720,8 @@ class HelloFreshConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         country: str,
         token_data: dict[str, object],
         errors: dict[str, str],
+        *,
+        expected_email: str | None = None,
     ) -> dict | None:
         """Validate pasted tokens against a real account endpoint, or None on error.
 
@@ -599,6 +735,8 @@ class HelloFreshConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         the next attempt with that paste starts from it. When the account read failed after a
         rotation (a 503), the new token went with the failed attempt, and submitting the same
         paste again posted the spent one.
+
+        ``expected_email`` also requires the token's account to have that email address.
         """
         pasted_refresh = token_data.get(CONF_REFRESH_TOKEN)
         if isinstance(pasted_refresh, str):
@@ -611,6 +749,7 @@ class HelloFreshConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return await self._async_validate_sign_in(
             errors,
+            expected_email=expected_email,
             country=country,
             access_token=token_data.get(CONF_ACCESS_TOKEN),
             refresh_token=token_data.get(CONF_REFRESH_TOKEN),
@@ -624,13 +763,18 @@ class HelloFreshConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
     async def _async_validate_sign_in(
-        self, errors: dict[str, str], **client_options: Any
+        self,
+        errors: dict[str, str],
+        *,
+        expected_email: str | None = None,
+        **client_options: Any,
     ) -> dict | None:
         """Read the account with a throwaway client; on failure set ``errors`` and return None.
 
         Shared by the email-and-password and the token paths: one client lifecycle and one
         mapping from what went wrong to the message shown. Only the credentials path passes
-        a ``username``, which picks its wording over the token path's.
+        a ``username``, which picks its wording over the token path's. ``expected_email``
+        also reads the account's email, which must be that one (letter case aside).
         """
         username: str | None = client_options.get("username")
         session = async_create_clientsession(self.hass, auto_cleanup=False)
@@ -650,6 +794,11 @@ class HelloFreshConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 # as soon as those ran out.
                 errors["base"] = "invalid_token"
                 return None
+            if expected_email is not None:
+                email = await client.async_account_email()
+                if email is None or email.casefold() != expected_email.strip().casefold():
+                    errors["base"] = "token_other_account" if email else "token_account_unknown"
+                    return None
             return account
         except HelloFreshNoSubscriptionError:
             # The sign-in worked; there is just no subscription to show.

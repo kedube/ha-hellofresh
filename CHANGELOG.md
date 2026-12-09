@@ -13,6 +13,13 @@ version heading and publishes it as the release's Highlights.
   "app token" request, the sign-in goes on without it, since HelloFresh doesn't need it to sign
   in: only a challenge on the sign-in itself stops it and pauses requests. A challenge on the
   page or the app token is logged, and so is a sign-in that succeeds past one.
+- **A blocked sign-in can be finished with a token from your browser.** When bot protection
+  blocks your email and password during setup, reauthentication or reconfiguring, you choose
+  between trying again and pasting an access token from your browser. The token must be the
+  same account's as the email you entered. It connects the entry at once, and your email and
+  password are saved with it, so the integration signs in by itself when the token runs out.
+  Before, setup only said to start over with the "Access token (advanced)" option, which keeps
+  no password and asks for a new token every time one runs out.
 - **Requests claim Chrome 151 instead of 150.** curl_cffi 0.16.3 sends Chrome 150's TLS and
   HTTP/2 fingerprint, and Chrome 151 sends exactly the same one, so the User-Agent and
   `sec-ch-ua` now name the newer release without contradicting the connection. Chrome 152 and

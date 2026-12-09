@@ -37,6 +37,23 @@
           "log_auth_diagnostics": "Wenn aktiviert, werden fehlgeschlagene Anmeldungen und Token-Erneuerungen samt möglichem Cloudflare-Challenge-Flag, Fehlercode und Ray-ID protokolliert. Erfolgreiche Schritte werden nur auf Debug-Ebene protokolliert. Die zusätzlichen Diagnosefelder enthalten weder rohe Antwortinhalte noch Zugangsdaten. Standardmäßig aktiviert."
         }
       },
+      "bot_blocked": {
+        "title": "Anmeldung vom Bot-Schutz blockiert",
+        "description": "Der Bot-Schutz von HelloFresh hat diese Anmeldung blockiert, bevor deine E-Mail-Adresse und dein Passwort geprüft wurden – es liegt also nicht am Passwort.\n\nDu kannst es in ein paar Minuten erneut versuchen oder jetzt mit einem Zugriffstoken aus deinem Browser abschließen. Deine E-Mail-Adresse und dein Passwort werden mit dem Token gespeichert, damit sich Home Assistant damit selbst anmelden kann, wenn das Token abläuft.",
+        "menu_options": {
+          "credentials": "Anmeldung erneut versuchen",
+          "reauth_confirm": "Anmeldung erneut versuchen",
+          "reconfigure_confirm": "Anmeldung erneut versuchen",
+          "blocked_token": "Mit einem Zugriffstoken aus meinem Browser abschließen"
+        }
+      },
+      "blocked_token": {
+        "title": "Mit einem Zugriffstoken abschließen",
+        "description": "Melde dich in einem Desktop-Browser als **{email}** auf deiner HelloFresh-Website ({site_example}) an und kopiere das Cookie **`apiV2Auth`**: Öffne die Entwicklerwerkzeuge (Rechtsklick → **Untersuchen** oder **F12**), öffne die Cookie-Ansicht — **Chrome / Edge:** **Anwendung** → **Cookies**; **Firefox:** **Speicher** → **Cookies** — wähle deine HelloFresh-Website aus und kopiere den **Wert** des Cookies.\n\nHome Assistant verbindet sich jetzt mit dem Token und speichert deine E-Mail-Adresse und dein Passwort dazu, um sich selbst anzumelden, wenn das Token abläuft.",
+        "data": {
+          "token": "apiV2Auth-Token"
+        }
+      },
       "reauth_confirm": {
         "title": "Erneut mit HelloFresh verbinden",
         "description": "Gib die E-Mail-Adresse und das Passwort deines HelloFresh-Kontos ein, um den Zugriff wiederherzustellen.",
@@ -74,6 +91,8 @@
       "cannot_connect": "Verbindung fehlgeschlagen",
       "bot_blocked": "Der Bot-Schutz von HelloFresh hat diese Anmeldung blockiert, deine E-Mail-Adresse und dein Passwort wurden also nicht geprüft. Versuche es in ein paar Minuten erneut. Wenn es weiterhin passiert, füge HelloFresh stattdessen mit der Option „Zugriffstoken (fortgeschritten)“ hinzu.",
       "bot_blocked_token": "Der Bot-Schutz von HelloFresh hat diese Anfrage blockiert, dein Token wurde also nicht geprüft. Versuche es in ein paar Minuten erneut.",
+      "token_other_account": "Dieses Token gehört zu einem anderen HelloFresh-Konto als {email}. Kopiere es, während du bei HelloFresh als {email} angemeldet bist.",
+      "token_account_unknown": "HelloFresh hat nicht mitgeteilt, zu welchem Konto dieses Token gehört, daher kann es nicht mit deiner E-Mail-Adresse und deinem Passwort gespeichert werden. Versuche es gleich noch einmal.",
       "invalid_auth": "Ungültige Anmeldedaten",
       "email_not_registered": "HelloFresh hat kein Konto mit dieser E-Mail-Adresse im gewählten Land. Prüfe die Adresse und ob das Land dem deines Kontos entspricht.",
       "password_reset_required": "Dein HelloFresh-Passwort ist abgelaufen. Folge den Anweisungen, die HelloFresh an deine E-Mail-Adresse geschickt hat, um es zu aktualisieren, und gib dann hier das neue Passwort ein.",

@@ -12740,3 +12740,36 @@ def test_attributes_fallback_asks_for_this_customer() -> None:
         "/gw/customer-attributes-service/attributes",
         {"customer_id": "20000001", "country": "US", "locale": "en-US"},
     )
+
+
+@pytest.mark.parametrize(
+    ("payload", "email"),
+    [
+        ({"id": 1, "email": " someone@example.com "}, "someone@example.com"),
+        ({"id": 1, "email": ""}, None),
+        ({"id": 1}, None),
+        ({"id": 1, "email": None}, None),
+    ],
+)
+def test_account_email_is_read_from_the_customer_info(payload, email) -> None:
+    """Setup reads the signed-in account's email as the web app asks for it."""
+    calls: list[dict] = []
+    client = HelloFreshClient(session=object(), country="ca", access_token="t")  # type: ignore[arg-type]
+
+    async def fake_get_json(path, params=None, **kwargs):
+        calls.append({"path": path, "params": params, **kwargs})
+        return payload
+
+    client._async_get_json = fake_get_json  # type: ignore[method-assign]
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+
+    assert loop.run_until_complete(client.async_account_email()) == email
+    assert calls == [
+        {
+            "path": "/gw/api/customers/me/info",
+            "params": {"country": "CA", "locale": "en-CA"},
+            "trace_category": "profile_attempts",
+            "extra_headers": {"x-requested-by": "client-platform"},
+        }
+    ]
