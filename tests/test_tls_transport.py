@@ -826,6 +826,8 @@ def test_a_failing_close_is_logged_by_type_only(monkeypatch, caplog) -> None:
     [
         # Real Chrome 153's own header, from a HAR of hellofresh.com.
         (153, '"Google Chrome";v="153", "Not_A Brand";v="8", "Chromium";v="153"'),
+        # What curl_cffi 0.17.1 sends for its chrome151 (Windows) target.
+        (151, '"Not=A?Brand";v="99", "Google Chrome";v="151", "Chromium";v="151"'),
         # What curl_cffi 0.16.3 sends for its chrome150 target.
         (150, '"Not;A=Brand";v="8", "Chromium";v="150", "Google Chrome";v="150"'),
         # Earlier stable releases, as Chrome sent them.
@@ -842,18 +844,23 @@ def test_sec_ch_ua_matches_what_chrome_sends(major, expected) -> None:
 
 
 def test_browser_headers_claim_the_impersonated_chrome_version() -> None:
-    """User-Agent and Sec-CH-UA must claim the Chrome version the TLS fingerprint is.
+    """User-Agent and Sec-CH-UA must claim a Chrome that sends the TLS fingerprint.
 
     curl_cffi 0.16.3 moved its "chrome" alias to Chrome 150 while the headers still said 138;
-    the version now comes from curl_cffi itself (or the fallback when it isn't installed).
+    the version now comes from curl_cffi itself (or the fallback when it isn't installed),
+    moved up to the newest release known to send the same fingerprint.
     """
     from custom_components.hellofresh import token_manager  # noqa: PLC0415
 
     impersonated = tls_transport.impersonated_chrome_major()
-    major = impersonated or token_manager._FALLBACK_CHROME_MAJOR_VERSION
-    assert major == token_manager._CHROME_MAJOR_VERSION
-    if impersonated is not None:
-        assert f"chrome{major}" == tls_transport._IMPERSONATE_TARGET
+    major = token_manager._CHROME_MAJOR_VERSION
+    if impersonated is None:
+        assert major == token_manager._FALLBACK_CHROME_MAJOR_VERSION
+    else:
+        assert f"chrome{impersonated}" == tls_transport._IMPERSONATE_TARGET
+        assert major == token_manager._NEWER_CHROME_WITH_SAME_FINGERPRINT.get(
+            impersonated, impersonated
+        )
     assert f"Chrome/{major}.0.0.0" in token_manager._BROWSER_USER_AGENT
     assert token_manager._BROWSER_CLIENT_HINTS["sec-ch-ua"] == token_manager._sec_ch_ua(major)
     # Real Chrome sends only the low-entropy hints on HelloFresh's /gw XHRs.
@@ -862,6 +869,25 @@ def test_browser_headers_claim_the_impersonated_chrome_version() -> None:
         "sec-ch-ua-mobile",
         "sec-ch-ua-platform",
     }
+
+
+@pytest.mark.parametrize(
+    ("impersonated", "claimed"),
+    [
+        # curl_cffi 0.16's chrome150 sends what Chrome 151 does; Chrome 152 added trust_anchors.
+        (150, 151),
+        # A target with no newer release on record is claimed as itself.
+        (154, 154),
+        (146, 146),
+        # Without curl_cffi there is no Chrome fingerprint to match.
+        (None, 151),
+    ],
+)
+def test_headers_claim_the_newest_chrome_with_the_same_fingerprint(impersonated, claimed) -> None:
+    """The claimed Chrome moves past the impersonated one only to a release with its fingerprint."""
+    from custom_components.hellofresh.token_manager import _chrome_major_for  # noqa: PLC0415
+
+    assert _chrome_major_for(impersonated) == claimed
 
 
 # ---- header order ------------------------------------------------------------------------

@@ -170,7 +170,7 @@ Use this only when email/password sign-in is blocked. The setup dialog includes 
 
 ### Why bot protection can matter
 
-HelloFresh fronts its sites with Cloudflare. To pass that layer the integration presents as a real **Google Chrome on Windows** browser, including a genuine Chrome TLS/HTTP-2 fingerprint via the bundled `curl_cffi` dependency (installed automatically), with headers that claim the same Chrome version that fingerprint is. Most regions accept this; a region with stricter bot-management rules may still block automated sign-in, which is what the access-token backup path is for.
+HelloFresh fronts its sites with Cloudflare. To pass that layer the integration presents as a real **Google Chrome on Windows** browser, including a genuine Chrome TLS/HTTP-2 fingerprint via the bundled `curl_cffi` dependency (installed automatically), with headers that claim a Chrome version that sends that fingerprint. Most regions accept this; a region with stricter bot-management rules may still block automated sign-in, which is what the access-token backup path is for.
 
 ### Reauthentication
 

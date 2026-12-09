@@ -6,6 +6,12 @@ Notable changes for each tagged release. Versions correspond to git tags and to 
 version heading and publishes it as the release's Highlights.
 
 ## Unreleased
+### Sign-in and connection
+- **Requests claim Chrome 151 instead of 150.** curl_cffi 0.16.3 sends Chrome 150's TLS and
+  HTTP/2 fingerprint, and Chrome 151 sends exactly the same one, so the User-Agent and
+  `sec-ch-ua` now name the newer release without contradicting the connection. Chrome 152 and
+  later send a new TLS extension that only curl_cffi 0.17 can produce, and Home Assistant's pin
+  of cffi 2.0.0 keeps curl_cffi 0.17 from installing, so the requirement stays at 0.16.3.
 
 ## 4.29 — 2026-12-01
 ### Your box and the card
