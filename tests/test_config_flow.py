@@ -324,8 +324,8 @@ def test_credentials_setup_defaults_diagnostics_on_before_validation() -> None:
     assert result["options"] == {CONF_LOG_AUTH_DIAGNOSTICS: True}
 
 
-def test_credentials_bot_block_gets_its_own_error(monkeypatch) -> None:
-    """A Cloudflare block on login says so (and where to go next), not "could not connect"."""
+def test_credentials_bot_block_offers_to_try_again_or_use_a_token(monkeypatch) -> None:
+    """A Cloudflare block on login opens a menu, not "could not connect" or a dead end."""
     from custom_components.hellofresh import config_flow  # noqa: PLC0415
     from custom_components.hellofresh.api import (  # noqa: PLC0415
         HelloFreshBotBlockedError,
@@ -354,17 +354,273 @@ def test_credentials_bot_block_gets_its_own_error(monkeypatch) -> None:
     user_input = {CONF_COUNTRY: "be", CONF_USERNAME: "u@example.com", CONF_PASSWORD: "pw"}
 
     raised.append(HelloFreshBotBlockedError("HelloFresh login blocked by bot protection: HTTP 403"))
-    result = _run(flow.async_step_credentials(user_input))
-    assert result["type"] == "form"
-    assert result["errors"] == {"base": "bot_blocked"}
-
     result = _run(flow.async_step_credentials({**user_input, CONF_LOG_AUTH_DIAGNOSTICS: False}))
-    assert result["errors"] == {"base": "bot_blocked"}
+    assert result == {
+        "type": "menu",
+        "step_id": "bot_blocked",
+        "menu_options": ["credentials", "blocked_token"],
+    }
+
+    # "Try signing in again" goes back to the form, with the country and email kept.
+    result = _run(flow.async_step_credentials())
+    assert result["step_id"] == "credentials"
+    assert result["errors"] == {}
+    assert _schema_default(result["data_schema"], CONF_COUNTRY) == "be"
     assert _schema_default(result["data_schema"], CONF_LOG_AUTH_DIAGNOSTICS) is False
+    assert _suggested_value(result["data_schema"], CONF_USERNAME) == "u@example.com"
 
     raised.append(HelloFreshError("timeout"))
     result = _run(flow.async_step_credentials(user_input))
     assert result["errors"] == {"base": "cannot_connect"}
+
+
+def _suggested_value(schema, field: str):
+    """Return the value a form field is pre-filled with, if any."""
+    for key in schema.schema:
+        if key.schema == field:
+            return (key.description or {}).get("suggested_value")
+    raise AssertionError(f"{field} not found in schema")
+
+
+def test_the_credentials_form_starts_empty_when_nothing_was_blocked() -> None:
+    """A first visit has the default country and no email filled in."""
+    result = _run(_make_flow().async_step_credentials())
+
+    assert _schema_default(result["data_schema"], CONF_COUNTRY) == "us"
+    assert _suggested_value(result["data_schema"], CONF_USERNAME) is None
+
+
+# ---- finishing a blocked sign-in with a browser token -------------------------------------
+
+_PASTED_TOKENS = {
+    "access_token": "browser-access",
+    "refresh_token": "browser-refresh",
+    "expires_in": 1800,
+    "refresh_expires_in": 5184000,
+    "token_type": "Bearer",
+}
+
+
+def _stub_blocked_sign_in(
+    monkeypatch,
+    *,
+    email: str | None = "u@example.com",
+    account_id: str = "acct-1",
+) -> list[dict]:
+    """Replace the flow's client: a password sign-in is blocked, a token reads the account.
+
+    ``email`` is what the token's account reports as its email address. Returns the keyword
+    arguments of every client the flow built.
+    """
+    from custom_components.hellofresh import config_flow  # noqa: PLC0415
+    from custom_components.hellofresh.api import HelloFreshBotBlockedError  # noqa: PLC0415
+
+    clients: list[dict] = []
+
+    class _Client:
+        def __init__(self, **kwargs) -> None:
+            clients.append(kwargs)
+            self._password_sign_in = "username" in kwargs
+
+        async def async_validate_credentials(self):
+            if self._password_sign_in:
+                raise HelloFreshBotBlockedError("HelloFresh login blocked: HTTP 403")
+            return {"account_id": account_id}
+
+        @property
+        def has_refresh_token(self) -> bool:
+            return True
+
+        async def async_account_email(self):
+            return email
+
+        async def async_close(self) -> None:
+            pass
+
+    class _Session:
+        def detach(self) -> None:
+            pass
+
+    monkeypatch.setattr(config_flow, "HelloFreshClient", _Client)
+    monkeypatch.setattr(config_flow, "async_create_clientsession", lambda _hass, **_kw: _Session())
+    return clients
+
+
+def _paste() -> dict:
+    return {CONF_TOKEN: quote(json.dumps(_PASTED_TOKENS))}
+
+
+def test_a_blocked_setup_finishes_with_a_token_and_keeps_the_password(monkeypatch) -> None:
+    """The entry gets the browser's token and the email and password, to sign in later."""
+    clients = _stub_blocked_sign_in(monkeypatch)
+    flow = _make_flow()
+    shown: dict = {}
+    show_form = flow.async_show_form
+
+    def capture_form(**kwargs):
+        shown.update(kwargs)
+        return show_form(**kwargs)
+
+    flow.async_show_form = capture_form  # type: ignore[method-assign]
+
+    _run(
+        flow.async_step_credentials(
+            {
+                CONF_COUNTRY: "ca",
+                CONF_USERNAME: "u@example.com",
+                CONF_PASSWORD: "pw",
+                CONF_LOG_AUTH_DIAGNOSTICS: False,
+            }
+        )
+    )
+    form = _run(flow.async_step_blocked_token())
+    assert form["step_id"] == "blocked_token"
+    assert shown["description_placeholders"] == {
+        "email": "u@example.com",
+        "site_example": "https://www.hellofresh.ca",
+    }
+
+    result = _run(flow.async_step_blocked_token(_paste()))
+
+    assert result["type"] == "create_entry"
+    assert result["title"] == "HelloFresh (CA)"
+    assert result["data"][CONF_USERNAME] == "u@example.com"
+    assert result["data"][CONF_PASSWORD] == "pw"
+    assert result["data"][CONF_COUNTRY] == "ca"
+    assert result["data"][CONF_ACCESS_TOKEN] == "browser-access"
+    assert result["data"][CONF_REFRESH_TOKEN] == "browser-refresh"
+    assert result["options"] == {CONF_LOG_AUTH_DIAGNOSTICS: False}
+    assert flow.context["unique_id"] == "ca::acct-1"
+    # The token was checked as a token, in the blocked sign-in's country.
+    assert clients[-1]["country"] == "ca"
+    assert "username" not in clients[-1]
+
+
+@pytest.mark.parametrize(
+    ("email", "error"),
+    [("someone-else@example.com", "token_other_account"), (None, "token_account_unknown")],
+)
+def test_a_token_from_another_account_is_not_stored_with_the_password(
+    monkeypatch, email, error
+) -> None:
+    """The email and password would later sign the entry in to their own account."""
+    _stub_blocked_sign_in(monkeypatch, email=email)
+    flow = _make_flow()
+    _run(
+        flow.async_step_credentials(
+            {CONF_COUNTRY: "us", CONF_USERNAME: "u@example.com", CONF_PASSWORD: "pw"}
+        )
+    )
+
+    result = _run(flow.async_step_blocked_token(_paste()))
+
+    assert result["type"] == "form"
+    assert result["errors"] == {"base": error}
+    assert flow._created == {}
+
+
+def test_the_token_account_email_is_compared_without_letter_case(monkeypatch) -> None:
+    """HelloFresh may hold the email in other capitals than were typed."""
+    _stub_blocked_sign_in(monkeypatch, email="U@Example.com")
+    flow = _make_flow()
+    _run(
+        flow.async_step_credentials(
+            {CONF_COUNTRY: "us", CONF_USERNAME: " u@example.com", CONF_PASSWORD: "pw"}
+        )
+    )
+
+    assert _run(flow.async_step_blocked_token(_paste()))["type"] == "create_entry"
+
+
+def test_an_unreadable_paste_is_refused_on_the_blocked_token_step(monkeypatch) -> None:
+    """The step reads the paste as the token step does."""
+    _stub_blocked_sign_in(monkeypatch)
+    flow = _make_flow()
+    _run(
+        flow.async_step_credentials(
+            {CONF_COUNTRY: "us", CONF_USERNAME: "u@example.com", CONF_PASSWORD: "pw"}
+        )
+    )
+
+    result = _run(flow.async_step_blocked_token({CONF_TOKEN: "   "}))
+
+    assert result["errors"] == {"base": "invalid_token"}
+
+
+def test_the_blocked_steps_lead_back_to_the_start_without_a_blocked_sign_in() -> None:
+    """Only a blocked sign-in leads to them; reached otherwise, they show the first menu."""
+    flow = _make_flow()
+
+    assert _run(flow.async_step_bot_blocked())["step_id"] == "user"
+    assert _run(flow.async_step_blocked_token())["step_id"] == "user"
+
+
+def test_a_blocked_reauth_finishes_with_a_token(monkeypatch) -> None:
+    """Reauth offers the same way out, and replaces the dead tokens rather than merging."""
+    _stub_blocked_sign_in(monkeypatch)
+    flow = _make_reconfigure_flow(
+        {
+            CONF_COUNTRY: "us",
+            CONF_USERNAME: "u@example.com",
+            CONF_PASSWORD: "old",
+            CONF_ACCESS_TOKEN: "dead-access",
+            CONF_REFRESH_TOKEN: "dead-refresh",
+            "refresh_token_issued_at": 1_700_000_000,
+        },
+        source="reauth",
+    )
+    _run(flow.async_step_reauth({}))
+
+    menu = _run(
+        flow.async_step_reauth_confirm({CONF_USERNAME: "u@example.com", CONF_PASSWORD: "new"})
+    )
+    assert menu["menu_options"] == ["reauth_confirm", "blocked_token"]
+    result = _run(flow.async_step_blocked_token(_paste()))
+
+    assert result["reason"] == "reauth_successful"
+    data = flow._updated["data"]
+    assert data[CONF_PASSWORD] == "new"
+    assert data[CONF_ACCESS_TOKEN] == "browser-access"
+    # The paste carries no times of its own, and the dead token's are not kept to date it.
+    assert "refresh_token_issued_at" not in data
+    assert "unique_id" not in flow._updated
+
+
+def test_a_blocked_reauth_refuses_a_token_of_another_account(monkeypatch) -> None:
+    """The entry's account guard applies to the token as well."""
+    _stub_blocked_sign_in(monkeypatch, account_id="somebody-else")
+    flow = _make_reconfigure_flow(
+        {CONF_COUNTRY: "us", CONF_USERNAME: "u@example.com"}, source="reauth"
+    )
+    _run(flow.async_step_reauth({}))
+    _run(flow.async_step_reauth_confirm({CONF_USERNAME: "u@example.com", CONF_PASSWORD: "pw"}))
+
+    with pytest.raises(AbortFlow) as aborted:
+        _run(flow.async_step_blocked_token(_paste()))
+
+    assert aborted.value.reason == "account_mismatch"
+    assert flow._updated == {}
+
+
+def test_a_blocked_reconfigure_finishes_with_a_token(monkeypatch) -> None:
+    """Reconfigure offers it too, and can still move the entry to another country."""
+    _stub_blocked_sign_in(monkeypatch)
+    flow = _make_reconfigure_flow({CONF_COUNTRY: "us", CONF_USERNAME: "u@example.com"})
+    _run(flow.async_step_reconfigure())
+
+    menu = _run(
+        flow.async_step_reconfigure_confirm(
+            {CONF_COUNTRY: "ca", CONF_USERNAME: "u@example.com", CONF_PASSWORD: "pw"}
+        )
+    )
+    assert menu["menu_options"] == ["reconfigure_confirm", "blocked_token"]
+    result = _run(flow.async_step_blocked_token(_paste()))
+
+    assert result["reason"] == "reconfigure_successful"
+    assert flow._updated["unique_id"] == "ca::acct-1"
+    assert flow._updated["title"] == "HelloFresh (CA)"
+    assert flow._updated["data"][CONF_COUNTRY] == "ca"
+    assert flow._updated["data"][CONF_PASSWORD] == "pw"
 
 
 _LOGIN_TOKENS = {

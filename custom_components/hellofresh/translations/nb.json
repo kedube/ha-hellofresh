@@ -37,6 +37,23 @@
           "log_auth_diagnostics": "Når dette er på, logges mislykkede innlogginger og tokenfornyelser samt eventuelt Cloudflare-utfordringsflagg, feilkode og Ray ID. Vellykkede trinn logges bare på debug-nivå. De ekstra diagnosefeltene inneholder verken rått svarinnhold eller påloggingsopplysninger. På som standard."
         }
       },
+      "bot_blocked": {
+        "title": "Innlogging blokkert av bot-beskyttelse",
+        "description": "HelloFresh sin bot-beskyttelse blokkerte denne innloggingen før e-posten og passordet ditt ble sjekket, så det er ikke et problem med passordet.\n\nDu kan prøve igjen om noen minutter, eller fullføre nå med et tilgangstoken fra nettleseren din. E-posten og passordet ditt lagres sammen med tokenet, slik at Home Assistant kan logge inn med dem på egen hånd når tokenet utløper.",
+        "menu_options": {
+          "credentials": "Prøv å logge inn igjen",
+          "reauth_confirm": "Prøv å logge inn igjen",
+          "reconfigure_confirm": "Prøv å logge inn igjen",
+          "blocked_token": "Fullfør med et tilgangstoken fra nettleseren min"
+        }
+      },
+      "blocked_token": {
+        "title": "Fullfør med et tilgangstoken",
+        "description": "Logg inn på HelloFresh-nettstedet ditt ({site_example}) som **{email}** i en nettleser på datamaskinen, og kopier informasjonskapselen **`apiV2Auth`**: åpne utviklerverktøyene (høyreklikk → **Undersøk**, eller **F12**), åpne cookie-visningen — **Chrome / Edge:** **Application** → **Cookies**; **Firefox:** **Lagring** → **Cookies** — velg HelloFresh-nettstedet ditt og kopier **verdien** til informasjonskapselen.\n\nHome Assistant kobler til med tokenet nå og lagrer e-posten og passordet ditt sammen med det, for å logge inn på egen hånd når tokenet utløper.",
+        "data": {
+          "token": "apiV2Auth-token"
+        }
+      },
       "reauth_confirm": {
         "title": "Koble til HelloFresh på nytt",
         "description": "Skriv inn e-postadressen og passordet til HelloFresh-kontoen din for å gjenopprette tilgangen.",
@@ -74,6 +91,8 @@
       "cannot_connect": "Kunne ikke koble til",
       "bot_blocked": "HelloFresh sin bot-beskyttelse blokkerte denne innloggingen, så e-posten og passordet ditt ble ikke sjekket. Prøv igjen om noen minutter. Hvis det fortsetter, legg til HelloFresh med alternativet «Tilgangstoken (avansert)» i stedet.",
       "bot_blocked_token": "HelloFresh sin bot-beskyttelse blokkerte denne forespørselen, så tokenet ditt ble ikke sjekket. Prøv igjen om noen minutter.",
+      "token_other_account": "Dette tokenet tilhører en annen HelloFresh-konto enn {email}. Kopier det mens du er logget inn på HelloFresh som {email}.",
+      "token_account_unknown": "HelloFresh oppga ikke hvilken konto dette tokenet tilhører, så det kan ikke lagres med e-posten og passordet ditt. Prøv igjen om et øyeblikk.",
       "invalid_auth": "Ugyldig innlogging",
       "email_not_registered": "HelloFresh har ingen konto med denne e-postadressen i det valgte landet. Sjekk adressen, og at landet er det kontoen din tilhører.",
       "password_reset_required": "HelloFresh-passordet ditt er utløpt. Følg instruksjonene HelloFresh har sendt til e-posten din for å oppdatere det, og skriv deretter inn det nye passordet her.",

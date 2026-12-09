@@ -37,6 +37,23 @@
           "log_auth_diagnostics": "Si activé, journalise les échecs de connexion et de renouvellement du jeton, ainsi que tout indicateur de défi Cloudflare, code d’erreur et Ray ID. Les étapes réussies ne sont journalisées qu’au niveau debug. Les champs de diagnostic ajoutés ne contiennent ni corps de réponse brut ni identifiants de connexion. Activé par défaut."
         }
       },
+      "bot_blocked": {
+        "title": "Connexion bloquée par la protection anti-bots",
+        "description": "La protection anti-bots de HelloFresh a bloqué cette connexion avant que votre e-mail et votre mot de passe soient vérifiés : le problème ne vient donc pas du mot de passe.\n\nVous pouvez réessayer dans quelques minutes, ou terminer maintenant avec un jeton d'accès provenant de votre navigateur. Votre e-mail et votre mot de passe sont enregistrés avec le jeton, pour que Home Assistant puisse se connecter seul avec eux quand le jeton expire.",
+        "menu_options": {
+          "credentials": "Réessayer de se connecter",
+          "reauth_confirm": "Réessayer de se connecter",
+          "reconfigure_confirm": "Réessayer de se connecter",
+          "blocked_token": "Terminer avec un jeton d'accès de mon navigateur"
+        }
+      },
+      "blocked_token": {
+        "title": "Terminer avec un jeton d'accès",
+        "description": "Dans un navigateur sur ordinateur, connectez-vous à votre site HelloFresh ({site_example}) en tant que **{email}**, puis copiez le cookie **`apiV2Auth`** : ouvrez les outils de développement (clic droit → **Inspecter**, ou **F12**), ouvrez la vue des cookies — **Chrome / Edge :** **Application** → **Cookies** ; **Firefox :** **Stockage** → **Cookies** — sélectionnez votre site HelloFresh et copiez la **valeur** du cookie.\n\nHome Assistant se connecte maintenant avec le jeton et conserve votre e-mail et votre mot de passe avec lui, pour se connecter seul quand le jeton expire.",
+        "data": {
+          "token": "Jeton apiV2Auth"
+        }
+      },
       "reauth_confirm": {
         "title": "Reconnexion à HelloFresh",
         "description": "Saisissez l'e-mail et le mot de passe de votre compte HelloFresh pour rétablir l'accès.",
@@ -74,6 +91,8 @@
       "cannot_connect": "Connexion impossible",
       "bot_blocked": "La protection anti-bots de HelloFresh a bloqué cette connexion : votre e-mail et votre mot de passe n'ont donc pas été vérifiés. Réessayez dans quelques minutes. Si cela persiste, ajoutez HelloFresh avec l'option « Jeton d'accès (avancé) » à la place.",
       "bot_blocked_token": "La protection anti-bots de HelloFresh a bloqué cette requête : votre jeton n'a donc pas été vérifié. Réessayez dans quelques minutes.",
+      "token_other_account": "Ce jeton appartient à un autre compte HelloFresh que {email}. Copiez-le en étant connecté à HelloFresh en tant que {email}.",
+      "token_account_unknown": "HelloFresh n'a pas indiqué à quel compte appartient ce jeton : il ne peut donc pas être enregistré avec votre e-mail et votre mot de passe. Réessayez dans un instant.",
       "invalid_auth": "Identifiants invalides",
       "email_not_registered": "HelloFresh n'a aucun compte avec cette adresse e-mail dans le pays choisi. Vérifiez l'adresse et que le pays est bien celui de votre compte.",
       "password_reset_required": "Votre mot de passe HelloFresh a expiré. Suivez les instructions que HelloFresh vous a envoyées par e-mail pour le mettre à jour, puis saisissez le nouveau mot de passe ici.",

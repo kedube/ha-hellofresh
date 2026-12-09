@@ -37,6 +37,23 @@
           "log_auth_diagnostics": "Log indien ingeschakeld mislukte aanmeldingen en tokenvernieuwingen, inclusief een eventuele Cloudflare-challengevlag, foutcode en Ray ID. Geslaagde stappen worden alleen op debugniveau gelogd. De extra diagnosevelden bevatten geen ruwe antwoordinhoud of inloggegevens. Standaard aan."
         }
       },
+      "bot_blocked": {
+        "title": "Aanmelding geblokkeerd door botbeveiliging",
+        "description": "De botbeveiliging van HelloFresh heeft deze aanmelding geblokkeerd voordat je e-mailadres en wachtwoord werden gecontroleerd, dus het ligt niet aan je wachtwoord.\n\nJe kunt het over een paar minuten opnieuw proberen, of nu afronden met een toegangstoken uit je browser. Je e-mailadres en wachtwoord worden samen met het token opgeslagen, zodat Home Assistant zich er zelf mee kan aanmelden als het token verloopt.",
+        "menu_options": {
+          "credentials": "Opnieuw proberen aan te melden",
+          "reauth_confirm": "Opnieuw proberen aan te melden",
+          "reconfigure_confirm": "Opnieuw proberen aan te melden",
+          "blocked_token": "Afronden met een toegangstoken uit mijn browser"
+        }
+      },
+      "blocked_token": {
+        "title": "Afronden met een toegangstoken",
+        "description": "Meld je in een browser op je computer aan op je HelloFresh-website ({site_example}) als **{email}** en kopieer het cookie **`apiV2Auth`**: open de ontwikkelaarstools (rechtermuisknop → **Inspecteren**, of **F12**), open het cookie-overzicht — **Chrome / Edge:** **Application** → **Cookies**; **Firefox:** **Opslag** → **Cookies** — selecteer je HelloFresh-website en kopieer de **waarde** van het cookie.\n\nHome Assistant maakt nu verbinding met het token en bewaart je e-mailadres en wachtwoord erbij, om zich zelf aan te melden als het token verloopt.",
+        "data": {
+          "token": "apiV2Auth-token"
+        }
+      },
       "reauth_confirm": {
         "title": "Opnieuw verbinden met HelloFresh",
         "description": "Voer het e-mailadres en wachtwoord van je HelloFresh-account in om de toegang te herstellen.",
@@ -74,6 +91,8 @@
       "cannot_connect": "Verbinden mislukt",
       "bot_blocked": "De botbeveiliging van HelloFresh heeft deze aanmelding geblokkeerd, dus je e-mailadres en wachtwoord zijn niet gecontroleerd. Probeer het over een paar minuten opnieuw. Blijft het gebeuren, voeg HelloFresh dan toe met de optie \"Toegangstoken (geavanceerd)\".",
       "bot_blocked_token": "De botbeveiliging van HelloFresh heeft dit verzoek geblokkeerd, dus je token is niet gecontroleerd. Probeer het over een paar minuten opnieuw.",
+      "token_other_account": "Dit token hoort bij een ander HelloFresh-account dan {email}. Kopieer het terwijl je bij HelloFresh bent aangemeld als {email}.",
+      "token_account_unknown": "HelloFresh gaf niet aan bij welk account dit token hoort, dus het kan niet samen met je e-mailadres en wachtwoord worden opgeslagen. Probeer het zo opnieuw.",
       "invalid_auth": "Ongeldige inloggegevens",
       "email_not_registered": "HelloFresh heeft geen account met dit e-mailadres in het gekozen land. Controleer het adres en of het land overeenkomt met dat van je account.",
       "password_reset_required": "Je HelloFresh-wachtwoord is verlopen. Volg de instructies die HelloFresh je per e-mail heeft gestuurd om het bij te werken en vul daarna hier het nieuwe wachtwoord in.",

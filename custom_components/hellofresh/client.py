@@ -95,6 +95,26 @@ class HelloFreshClient(
         subscription = await self._async_get_primary_subscription()
         return subscription.as_dict()
 
+    async def async_account_email(self) -> str | None:
+        """Return the signed-in account's email address, or None when HelloFresh gives none.
+
+        Read from ``/gw/api/customers/me/info``, with the regional query and the
+        ``x-requested-by`` header the web app sends there. Setup asks it before it stores a
+        pasted token with an email and password, which must be the same account's.
+        """
+        locale = next(
+            (s.locale for s in (self._cached_subscriptions or []) if s.locale),
+            api_locale(self._country),
+        )
+        payload = await self._async_get_json(
+            "/gw/api/customers/me/info",
+            {"country": api_country_code(self._country), "locale": locale},
+            trace_category="profile_attempts",
+            extra_headers={"x-requested-by": "client-platform"},
+        )
+        email = payload.get("email")
+        return email.strip() if isinstance(email, str) and email.strip() else None
+
     async def async_email_registered(self, email: str) -> bool | None:
         """Return whether HelloFresh has an account for this email in this country, if known."""
         return await self._tokens.async_email_registered(email)
