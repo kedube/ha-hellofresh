@@ -8,6 +8,11 @@ pytest>=8.2.0
 # Coverage for the CI run (see [tool.coverage] in pyproject.toml).
 pytest-cov>=5.0.0
 pytest-homeassistant-custom-component>=0.13.218
+# Not used here: Home Assistant's test fixtures, which the package above ships, patch
+# habluetooth.util.recover_adapter, and 10.0 removed it, so every test errors in setup. Home
+# Assistant pins the version only in its bluetooth manifest, which pip does not read. Drop this
+# once pytest-homeassistant-custom-component's fixtures work with 10.
+habluetooth<10
 # Used by tests/test_repo_consistency.py to parse services.yaml. Available transitively via
 # Home Assistant, but declared explicitly so the suite does not depend on a transitive pin.
 PyYAML>=6.0
