@@ -37,6 +37,7 @@ from .client_core import async_gather_or_cancel
 from .const import (
     ATTR_COLLECTION,
     ATTR_CONFIG_ENTRY_ID,
+    ATTR_COUPON_CODE,
     ATTR_COURSE,
     ATTR_DATE,
     ATTR_DELIVERY_INTERVAL,
@@ -53,6 +54,7 @@ from .const import (
     ATTR_QUANTITIES,
     ATTR_RECIPE_ID,
     ATTR_RECIPE_IDS,
+    ATTR_REPLACE,
     ATTR_SEARCH,
     ATTR_SERVINGS,
     ATTR_START_TIME,
@@ -69,6 +71,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL_MINUTES,
     DOMAIN,
     SERVICE_ADD_FAVORITE,
+    SERVICE_APPLY_COUPON,
     SERVICE_CHANGE_DELIVERY_WEEKDAY,
     SERVICE_CHANGE_PLAN,
     SERVICE_CHANGE_WEEK_SERVINGS,
@@ -1120,6 +1123,36 @@ async def _change_plan(coordinator: HelloFreshDataUpdateCoordinator, call: Servi
     )
 
 
+# Why a coupon wasn't applied, for a call that didn't ask for the response.
+_COUPON_REFUSALS = {
+    "invalid_code": "HelloFresh did not accept this coupon code.",
+    "active_coupon": (
+        "Another coupon is already active. Set replace to true to put this one in its place."
+    ),
+}
+
+
+async def _apply_coupon(
+    coordinator: HelloFreshDataUpdateCoordinator, call: ServiceCall
+) -> HandlerResponse:
+    """Apply a coupon code and say whether HelloFresh accepted it.
+
+    A refused code is an answer, ``{accepted: false, reason}``, so an automation can act on it.
+    A call that takes no response would never see that, so there it is an error.
+    """
+    result = await coordinator.client.async_apply_coupon(
+        call.data[ATTR_COUPON_CODE],
+        replace=call.data[ATTR_REPLACE],
+        subscription_id=call.data.get(ATTR_SUBSCRIPTION_ID),
+    )
+    if result["accepted"]:
+        async_write_succeeded(call.hass, coordinator.config_entry)
+        await coordinator.async_after_write()
+    elif not call.return_response:
+        raise ServiceValidationError(_COUPON_REFUSALS[result["reason"]])
+    return result
+
+
 async def _change_delivery_weekday(
     coordinator: HelloFreshDataUpdateCoordinator, call: ServiceCall
 ) -> None:
@@ -1280,6 +1313,17 @@ SERVICES: tuple[ServiceSpec, ...] = (
             vol.Required(ATTR_PRODUCT_HANDLE): str,
             vol.Optional(ATTR_SUBSCRIPTION_ID): _SUBSCRIPTION_ID,
         },
+    ),
+    ServiceSpec(
+        SERVICE_APPLY_COUPON,
+        _apply_coupon,
+        {
+            # A code of digits written without quotes in YAML is a number.
+            vol.Required(ATTR_COUPON_CODE): vol.All(cv.string, vol.Strip, vol.Length(min=1)),
+            vol.Optional(ATTR_REPLACE, default=False): cv.boolean,
+            vol.Optional(ATTR_SUBSCRIPTION_ID): _SUBSCRIPTION_ID,
+        },
+        SupportsResponse.OPTIONAL,
     ),
     ServiceSpec(
         SERVICE_GET_DELIVERY_OPTIONS,

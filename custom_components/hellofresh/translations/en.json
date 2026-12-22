@@ -820,6 +820,28 @@
         }
       }
     },
+    "apply_coupon": {
+      "name": "Apply coupon",
+      "description": "Apply a coupon code to the subscription. Returns whether HelloFresh accepted it and, if not, why. Only one coupon can be active at a time.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Config entry ID",
+          "description": "The specific HelloFresh account entry to target when multiple accounts are configured."
+        },
+        "coupon_code": {
+          "name": "Coupon code",
+          "description": "The code to apply."
+        },
+        "replace": {
+          "name": "Replace",
+          "description": "Put this coupon in the place of one that is already active. When off, an active coupon is kept and the new code is not applied."
+        },
+        "subscription_id": {
+          "name": "Subscription ID",
+          "description": "Which subscription to change when multiple exist. Defaults to the primary subscription."
+        }
+      }
+    },
     "get_account_summary": {
       "name": "Get account summary",
       "description": "Return the account and subscription headline values (plan, credit, upcoming counts, coupon, payment date, holiday notice) in one call — the same values the corresponding sensors report. Read-only; returns a response.",
@@ -1697,6 +1719,21 @@
           "changed": "Delivery day changed.",
           "failed": "Couldn't change the delivery day: {error}"
         }
+      },
+      "coupon": {
+        "title": "Coupon",
+        "active": "Active coupon: {code}.",
+        "none": "No active coupon.",
+        "note": "HelloFresh takes one coupon per order.",
+        "code": "Coupon code",
+        "apply": "Apply",
+        "saving": "Applying your coupon…",
+        "accepted": "{code} was accepted.",
+        "invalid": "HelloFresh didn't accept {code}. Check the code and whether it fits your plan.",
+        "failed": "Couldn't apply the coupon: {error}",
+        "replace": "Replace coupon",
+        "replace_title": "Replace your active coupon?",
+        "replace_body": "You already have an active coupon. {code} takes its place."
       },
       "health": {
         "title": "Integration status",

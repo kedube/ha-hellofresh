@@ -81,7 +81,7 @@ roll-ups — so change them there deliberately, not by accident.
   - `client_menus.py`: week menus and fallbacks, sold-out overlay, plan preference, public menu.
   - `client_history.py`: delivered-week history.
   - `client_billing.py`: the orders ledger, payment dates, spending, failed charges, card status.
-  - `client_wallet.py`: account credit and the wallet's discounts.
+  - `client_wallet.py`: account credit, the wallet's discounts and coupon codes.
   - `client_pricing.py`: cart prices, `/gw/calculate` and the poll's price overlays.
   - `client_favorites.py`: the cookbook (favorites).
   - `client_tracking.py`: carrier tracking and the delivery-day watch.
@@ -108,7 +108,7 @@ roll-ups — so change them there deliberately, not by accident.
   - [`docs/entities.md`](docs/entities.md) — every sensor, binary sensor, switch, button, the delivery calendar, and the prep-list to-do entities.
   - [`docs/dashboard.md`](docs/dashboard.md) — the HelloFresh card, section by section, its options, and moving from the
     classic cards it replaced.
-  - [`docs/services.md`](docs/services.md) — all 30 services, grouped by purpose.
+  - [`docs/services.md`](docs/services.md) — all 31 services, grouped by purpose.
   - [`docs/hellofresh-api.md`](docs/hellofresh-api.md) — what is known about HelloFresh's API: each
     endpoint, what it takes and returns, and what isn't known yet. This one is for contributors
     rather than users. Read it before changing anything in `client.py` or `normalizers.py`, and

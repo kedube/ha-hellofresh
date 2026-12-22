@@ -290,6 +290,7 @@ CLIENT_CALLS: dict[str, dict] = {
     "unskip_week": {"week_id": "2026-W47"},
     "reschedule_week": {"week_id": "2026-W47", "delivery_option": "US-1-0800-2000"},
     "change_plan": {"product_handle": "US-CBU-3-2-0"},
+    "apply_coupon": {"coupon_code": "SAVE20", "replace": False},
     "change_delivery_weekday": {"delivery_option": "US-1-0800-2000"},
     "change_week_servings": {"week_id": "2026-W47", "servings": 4},
 }

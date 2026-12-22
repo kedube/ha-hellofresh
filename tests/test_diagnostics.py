@@ -92,6 +92,13 @@ def test_new_identifier_keys_redacted() -> None:
     assert redacted["runtime"]["subscriptions"][0]["coupon_code"] == "**REDACTED**"
 
 
+def test_the_coupon_in_a_refused_wallet_request_is_redacted() -> None:
+    body = {"legacyVoucherCode": "SAVE20", "legacyVoucherShippedDiscountedBoxes": 2}
+    redacted = _redact({"runtime": {"debug_trace": {"wallet_attempts": [{"json_payload": body}]}}})
+    sent = redacted["runtime"]["debug_trace"]["wallet_attempts"][0]["json_payload"]
+    assert sent == {"legacyVoucherCode": "**REDACTED**", "legacyVoucherShippedDiscountedBoxes": 2}
+
+
 def test_pricing_attempt_payload_ids_redacted() -> None:
     """The cart-pricing debug trace records its full json_payload, whose ID keys use the
     all-caps-ID spelling (customerID/subscriptionID/planID) — async_redact_data is

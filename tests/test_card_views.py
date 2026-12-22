@@ -23,6 +23,8 @@ Covered here:
 * the food profile sends only the sections that changed, never an unanswered household, re-reads
   its completion after a save and shows a failed reload;
 * a recurring plan change shows its option and blocks another one until the entity reports it;
+* a coupon code: what HelloFresh answered stays under the field, and an active one is replaced
+  only once confirmed;
 * the Week tab: a typed note is chosen and saved, a save goes out once, a partial save says what
   was kept, and times and dates are Home Assistant's whatever the browser's zone;
 * the Overview hero, delivery photos (https only, no referrer), Skip after the deadline, and the
@@ -805,6 +807,87 @@ def test_account_lists_cash_bonus_credit_and_the_boxes_until_a_free_one() -> Non
         ["Rewards", "1 box until a free box"],
     ]
     assert not {"HelloFresh Cash", "Bonus credit", "Rewards"} & set(got["without"])
+
+
+# ---- Account: a coupon code ----------------------------------------------------------------------
+
+COUPON = """
+  const card = makeCard([], { view: "account", currentSubscriptionId: "sub-2", summary: { selected_plan: "Classic", next_box_coupon: null } });
+  const answers = [];
+  card.call = async (service, data) => {
+    card.calls.push([service, JSON.parse(JSON.stringify(data))]);
+    const next = answers.shift();
+    if (next instanceof Error) throw next;
+    return next;
+  };
+  const view = new A.AccountView(card);
+  card.viewObj = view;
+  const type = (value) => view.onInput({ target: { closest: () => ({ value }) } });
+  const press = async () => { view.onClick({}, el({ "data-action": "apply-coupon" })); await sleep(5); };
+  const panel = () => text((view.render().match(/<section class="hf-panel"><h2[^>]*>Coupon<[\\s\\S]*?<\\/section>/) || [""])[0]);
+  const field = () => (view.render().match(/<input[^>]*data-coupon-input[^>]*value="([^"]*)"/) || [])[1];
+"""
+
+
+def test_a_coupon_code_says_whether_hellofresh_took_it() -> None:
+    got = _run(
+        COUPON
+        + """
+      const empty = panel();
+      await press();                                        // nothing typed: nothing sent
+      const sentEmpty = card.calls.length;
+      type(" BAD<1> ");
+      answers.push({ accepted: false, reason: "invalid_code" });
+      await press();
+      const refused = [panel(), field()];
+      answers.push(new Error("HelloFresh is down"));
+      await press();
+      const failed = [panel(), field()];
+      type("SAVE20");
+      answers.push({ accepted: true, reason: null });
+      await press();
+      const taken = [panel(), field()];
+      const reloads = (card.reloads || []).length;
+      card.currentSubscriptionId = "sub-1";                 // the answer was about the other box
+      return { empty, sentEmpty, refused, failed, taken, reloads, other: panel(), calls: card.calls, busy: card.busy, said: card.savingSeen };
+    """
+    )
+    assert "No active coupon." in got["empty"] and got["sentEmpty"] == 0
+    assert "HelloFresh didn't accept BAD<1>." in got["refused"][0]
+    assert got["refused"][1] == " BAD&lt;1&gt; "  # kept, to correct a typo
+    assert "Couldn't apply the coupon: HelloFresh is down" in got["failed"][0]
+    assert "SAVE20 was accepted." in got["taken"][0] and got["taken"][1] == ""
+    assert got["reloads"] == 1
+    assert "accepted" not in got["other"]
+    assert got["calls"][-1] == [
+        "apply_coupon",
+        {"coupon_code": "SAVE20", "subscription_id": "sub-2"},
+    ]
+    assert got["busy"] is False and got["said"] == "Applying your coupon…"
+
+
+def test_an_active_coupon_is_replaced_only_once_confirmed() -> None:
+    got = _run(
+        COUPON
+        + """
+      card.summary = { ...card.summary, next_box_coupon: "OLD10" };
+      const before = panel();
+      type("SAVE<20>");
+      answers.push({ accepted: false, reason: "active_coupon" });
+      await press();
+      const asked = [card.sheetKind, card.sheetHtml, card.calls.length];
+      answers.push({ accepted: true, reason: null });
+      card.sheet.onClick({}, el({ "data-action": "confirm-coupon" }));
+      await sleep(5);
+      return { before, asked, calls: card.calls, after: panel(), sheet: card.sheet };
+    """
+    )
+    assert "Active coupon: OLD10." in got["before"]
+    kind, sheet, calls = got["asked"]
+    assert kind == "confirm" and calls == 1
+    assert "SAVE&lt;20&gt;" in sheet and "SAVE<20>" not in sheet
+    assert "replace" not in got["calls"][0][1] and got["calls"][1][1]["replace"] is True
+    assert "SAVE<20> was accepted." in got["after"] and got["sheet"] is None
 
 
 # ---- Menu: one week's number of people -----------------------------------------------------------

@@ -352,8 +352,9 @@ your home's clock.
   picks" and "Next skipped" open their week; **Plan settings** to change your **box size** and
   **delivery day** (this integration's [select entities](entities.md), behind a confirmation —
   they change every future box and the bill; while a change is on its way the control shows it
-  and neither takes another; the change offers [Undo](#your-box-the-box-bar-and-saving)); the
-  **Meal presets** reference; and **Integration status** (token health, write actions, payload
+  and neither takes another; the change offers [Undo](#your-box-the-box-bar-and-saving));
+  **Coupon**, the active coupon and a field for a new code, which says whether HelloFresh accepted
+  it and asks before replacing an active one; the **Meal presets** reference; and **Integration status** (token health, write actions, payload
   checks, and a **Refresh from HelloFresh** button). The select entities change the main box's
   plan, so for any other box Plan settings says to change its size and delivery day in the
   HelloFresh app or on the website.

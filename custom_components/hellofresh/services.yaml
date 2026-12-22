@@ -359,6 +359,33 @@ change_plan:
       selector:
         text:
 
+apply_coupon:
+  name: Apply coupon
+  description: >-
+    Apply a coupon code to the subscription. Returns whether HelloFresh accepted it and,
+    if not, why. Only one coupon can be active: turn on Replace to put this one in the
+    place of another.
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: hellofresh
+    coupon_code:
+      required: true
+      example: SAVE20
+      selector:
+        text:
+    replace:
+      required: false
+      default: false
+      selector:
+        boolean:
+    subscription_id:
+      required: false
+      selector:
+        text:
+
 get_delivery_options:
   name: Get delivery options
   description: >-

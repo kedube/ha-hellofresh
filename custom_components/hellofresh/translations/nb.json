@@ -820,6 +820,28 @@
         }
       }
     },
+    "apply_coupon": {
+      "name": "Bruk rabattkode",
+      "description": "Bruk en rabattkode på abonnementet. Returnerer om HelloFresh godtok den, og hvis ikke, hvorfor. Bare én rabattkode kan være aktiv om gangen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Konfigurasjons-ID",
+          "description": "HelloFresh-kontoen handlingen gjelder når det er satt opp flere kontoer."
+        },
+        "coupon_code": {
+          "name": "Rabattkode",
+          "description": "Koden som skal brukes."
+        },
+        "replace": {
+          "name": "Erstatt",
+          "description": "Sett denne rabattkoden i stedet for en som allerede er aktiv. Når den er av, beholdes den aktive koden, og den nye brukes ikke."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Hvilket abonnement som skal endres når det finnes flere. Standard er hovedabonnementet."
+        }
+      }
+    },
     "get_account_summary": {
       "name": "Hent kontooversikt",
       "description": "Returnerer de viktigste konto- og abonnementsverdiene (abonnement, kreditt, kommende antall, rabattkode, betalingsdato, helligdagsmelding) i ett kall — de samme verdiene som de tilsvarende sensorene viser. Kun lesing; returnerer et svar.",
@@ -1697,6 +1719,21 @@
           "changed": "Leveringsdagen er endret.",
           "failed": "Kunne ikke endre leveringsdagen: {error}"
         }
+      },
+      "coupon": {
+        "title": "Rabattkode",
+        "active": "Aktiv rabattkode: {code}.",
+        "none": "Ingen aktiv rabattkode.",
+        "note": "HelloFresh godtar én rabattkode per bestilling.",
+        "code": "Rabattkode",
+        "apply": "Bruk",
+        "saving": "Tar i bruk rabattkoden …",
+        "accepted": "{code} ble godtatt.",
+        "invalid": "HelloFresh godtok ikke {code}. Sjekk koden og om den gjelder for abonnementet ditt.",
+        "failed": "Kunne ikke bruke rabattkoden: {error}",
+        "replace": "Erstatt rabattkode",
+        "replace_title": "Erstatte den aktive rabattkoden?",
+        "replace_body": "Du har allerede en aktiv rabattkode. {code} tar plassen dens."
       },
       "health": {
         "title": "Integrasjonsstatus",

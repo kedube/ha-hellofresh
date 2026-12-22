@@ -383,6 +383,35 @@ def test_wallet_sends_every_upcoming_week_with_a_cutoff_and_a_box() -> None:
     assert bodies == []
 
 
+def test_wallet_names_the_subscriptions_coupon_as_the_website_does() -> None:
+    """The coupon and the boxes it has discounted so far come from the subscription."""
+    client = _client()
+    bodies: list[dict] = []
+
+    async def fake_request(_method, _path, json_payload=None, **_):
+        bodies.append(json_payload)
+        return SimpleNamespace(status=200)
+
+    async def fake_json(_response):
+        return WALLET_RESPONSE
+
+    client._async_api_request = fake_request  # type: ignore[method-assign]
+    client._async_response_json = fake_json  # type: ignore[method-assign]
+    subscription = HelloFreshSubscription(
+        subscription_id="1000001",
+        locale="en-US",
+        raw={
+            "customerPlanId": "plan-uuid",
+            "couponCode": "SAVE20",
+            "voucherInfo": {"shipped_discounted_boxes": 2},
+        },
+    )
+    _run(client._async_enrich_wallet_benefits(HelloFreshAccountData(), [subscription], _weeks()))
+
+    assert bodies[0]["legacyVoucherCode"] == "SAVE20"
+    assert bodies[0]["legacyVoucherShippedDiscountedBoxes"] == 2
+
+
 def test_a_refused_wallet_request_is_recorded_for_diagnostics() -> None:
     """Diagnostics show what was sent when HelloFresh refuses it, with the account's ids hidden."""
     client = _client()

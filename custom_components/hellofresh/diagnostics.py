@@ -76,6 +76,8 @@ TO_REDACT = {
     # Wallet promise voucher codes (weekly discounts) — same reasoning as the coupon above.
     "voucher_code",
     "voucherCode",
+    # The coupon again, as the wallet request names it (wallet_attempts traces a refused body).
+    "legacyVoucherCode",
     # Payment descriptors from the subscription payload — whatever HelloFresh puts there
     # (card brand/suffix, PayPal identifier) has no diagnostic value; never export it.
     "payment_method",

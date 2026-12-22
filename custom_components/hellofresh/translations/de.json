@@ -820,6 +820,28 @@
         }
       }
     },
+    "apply_coupon": {
+      "name": "Gutschein anwenden",
+      "description": "Einen Gutscheincode auf das Abo anwenden. Gibt zurück, ob HelloFresh ihn akzeptiert hat, und wenn nicht, warum. Es kann immer nur ein Gutschein aktiv sein.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Konfigurationseintrags-ID",
+          "description": "Der HelloFresh-Kontoeintrag, auf den sich die Aktion bezieht, wenn mehrere Konten eingerichtet sind."
+        },
+        "coupon_code": {
+          "name": "Gutscheincode",
+          "description": "Der Code, der angewendet werden soll."
+        },
+        "replace": {
+          "name": "Ersetzen",
+          "description": "Diesen Gutschein anstelle eines bereits aktiven verwenden. Wenn ausgeschaltet, bleibt der aktive Gutschein erhalten und der neue Code wird nicht angewendet."
+        },
+        "subscription_id": {
+          "name": "Abo-ID",
+          "description": "Welches Abo geändert werden soll, wenn mehrere existieren. Standard ist das Hauptabo."
+        }
+      }
+    },
     "get_account_summary": {
       "name": "Kontoübersicht abrufen",
       "description": "Gibt die wichtigsten Konto- und Abowerte (Plan, Guthaben, anstehende Anzahl, Gutschein, Zahlungsdatum, Feiertagshinweis) in einem Aufruf zurück — dieselben Werte, die die entsprechenden Sensoren melden. Nur lesend; liefert eine Antwort.",
@@ -1697,6 +1719,21 @@
           "changed": "Liefertag geändert.",
           "failed": "Der Liefertag konnte nicht geändert werden: {error}"
         }
+      },
+      "coupon": {
+        "title": "Gutschein",
+        "active": "Aktiver Gutschein: {code}.",
+        "none": "Kein aktiver Gutschein.",
+        "note": "HelloFresh rechnet pro Bestellung nur einen Gutschein an.",
+        "code": "Gutscheincode",
+        "apply": "Anwenden",
+        "saving": "Dein Gutschein wird angewendet …",
+        "accepted": "{code} wurde akzeptiert.",
+        "invalid": "HelloFresh hat {code} nicht akzeptiert. Prüfe den Code und ob er für deinen Plan gilt.",
+        "failed": "Der Gutschein konnte nicht angewendet werden: {error}",
+        "replace": "Gutschein ersetzen",
+        "replace_title": "Aktiven Gutschein ersetzen?",
+        "replace_body": "Du hast bereits einen aktiven Gutschein. {code} tritt an seine Stelle."
       },
       "health": {
         "title": "Integrationsstatus",

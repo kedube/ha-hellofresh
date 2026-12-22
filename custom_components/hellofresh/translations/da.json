@@ -820,6 +820,28 @@
         }
       }
     },
+    "apply_coupon": {
+      "name": "Anvend rabatkode",
+      "description": "Anvend en rabatkode på abonnementet. Returnerer, om HelloFresh godkendte den, og hvis ikke, hvorfor. Kun én rabatkode kan være aktiv ad gangen.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Konfigurations-id",
+          "description": "Den HelloFresh-konto, handlingen gælder, når der er konfigureret flere konti."
+        },
+        "coupon_code": {
+          "name": "Rabatkode",
+          "description": "Koden, der skal anvendes."
+        },
+        "replace": {
+          "name": "Erstat",
+          "description": "Sæt denne rabatkode i stedet for en, der allerede er aktiv. Når den er slået fra, beholdes den aktive kode, og den nye anvendes ikke."
+        },
+        "subscription_id": {
+          "name": "Abonnements-id",
+          "description": "Hvilket abonnement der skal ændres, når der findes flere. Som standard hovedabonnementet."
+        }
+      }
+    },
     "get_account_summary": {
       "name": "Hent kontooversigt",
       "description": "Returnerer de vigtigste konto- og abonnementsværdier (abonnement, kredit, kommende antal, rabatkode, betalingsdato, helligdagsbesked) i ét kald — de samme værdier, som de tilsvarende sensorer viser. Kun læsning; returnerer et svar.",
@@ -1697,6 +1719,21 @@
           "changed": "Leveringsdagen er ændret.",
           "failed": "Kunne ikke ændre leveringsdagen: {error}"
         }
+      },
+      "coupon": {
+        "title": "Rabatkode",
+        "active": "Aktiv rabatkode: {code}.",
+        "none": "Ingen aktiv rabatkode.",
+        "note": "HelloFresh tager imod én rabatkode pr. ordre.",
+        "code": "Rabatkode",
+        "apply": "Anvend",
+        "saving": "Anvender din rabatkode …",
+        "accepted": "{code} blev godkendt.",
+        "invalid": "HelloFresh godkendte ikke {code}. Tjek koden, og om den gælder for dit abonnement.",
+        "failed": "Kunne ikke anvende rabatkoden: {error}",
+        "replace": "Erstat rabatkode",
+        "replace_title": "Erstat din aktive rabatkode?",
+        "replace_body": "Du har allerede en aktiv rabatkode. {code} træder i stedet for den."
       },
       "health": {
         "title": "Integrationsstatus",

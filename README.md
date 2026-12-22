@@ -14,7 +14,7 @@ on the website) and Market extras and save them together, follow the next box to
 off the pantry staples it doesn't include, plan which day you'll make each meal, browse ~10,000
 recipes, and manage your plan. It all lives in one card that the integration adds to your
 **sidebar**, so there's no dashboard to build. Behind it are **50+ entities**, delivery and meal
-calendars, pantry to-do lists and **30 services** for your own automations.
+calendars, pantry to-do lists and **31 services** for your own automations.
 
 > ⚠️ This is an **unofficial** integration, reverse-engineered from the HelloFresh website. It is not affiliated with or endorsed by HelloFresh, and the underlying API may change at any time.
 
@@ -89,7 +89,7 @@ calendars, pantry to-do lists and **30 services** for your own automations.
 |---|---|
 | [docs/entities.md](docs/entities.md) | Every sensor, binary sensor, switch, button, calendar, and to-do list |
 | [docs/dashboard.md](docs/dashboard.md) | The HelloFresh card, tab by tab: the sidebar entry, options, screenshots, and moving from the classic cards |
-| [docs/services.md](docs/services.md) | All 30 services: parameters and responses |
+| [docs/services.md](docs/services.md) | All 31 services: parameters and responses |
 
 
 ## Installation
@@ -270,13 +270,13 @@ These handlers are intended for Home Assistant conversation workflows and future
 
 ### Services
 
-**30 services** cover everything the integration can do, grouped roughly as:
+**31 services** cover everything the integration can do, grouped roughly as:
 
 | Group | Examples |
 |---|---|
 | **Meals and Market** | `get_weeks`, `get_menu_courses`, `select_meals`, `select_market_items`, `preview_meal_price`, `change_week_servings` |
 | **Delivery schedule** | `skip_week`, `unskip_week`, `reschedule_week`, `change_delivery_weekday` |
-| **Plan and account** | `get_account_summary`, `change_plan`, `get_spending` |
+| **Plan and account** | `get_account_summary`, `change_plan`, `apply_coupon`, `get_spending` |
 | **Food profile** | `get_food_profile`, `set_food_profile` |
 | **Recipes and favorites** | `get_catalog_recipes`, `get_recipe_detail`, `add_favorite` |
 | **Week tab** | `get_meal_plan`, `set_planned_meal`, `clear_planned_meal` |

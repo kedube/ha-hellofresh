@@ -820,6 +820,28 @@
         }
       }
     },
+    "apply_coupon": {
+      "name": "Kortingscode toepassen",
+      "description": "Een kortingscode op het abonnement toepassen. Geeft terug of HelloFresh de code heeft geaccepteerd en zo niet, waarom. Er kan maar één kortingscode tegelijk actief zijn.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Configuratie-ID",
+          "description": "De HelloFresh-accountvermelding waarop de actie van toepassing is wanneer er meerdere accounts zijn ingesteld."
+        },
+        "coupon_code": {
+          "name": "Kortingscode",
+          "description": "De code om toe te passen."
+        },
+        "replace": {
+          "name": "Vervangen",
+          "description": "Deze kortingscode in de plaats zetten van een code die al actief is. Indien uitgeschakeld, blijft de actieve code behouden en wordt de nieuwe niet toegepast."
+        },
+        "subscription_id": {
+          "name": "Abonnements-ID",
+          "description": "Welk abonnement gewijzigd moet worden als er meerdere zijn. Standaard het hoofdabonnement."
+        }
+      }
+    },
     "get_account_summary": {
       "name": "Accountoverzicht ophalen",
       "description": "Geeft de belangrijkste account- en abonnementswaarden (abonnement, tegoed, komende aantallen, kortingscode, betaaldatum, feestdagbericht) in één aanroep terug — dezelfde waarden die de bijbehorende sensoren melden. Alleen lezen; geeft een antwoord terug.",
@@ -1697,6 +1719,21 @@
           "changed": "Bezorgdag gewijzigd.",
           "failed": "De bezorgdag kon niet worden gewijzigd: {error}"
         }
+      },
+      "coupon": {
+        "title": "Kortingscode",
+        "active": "Actieve kortingscode: {code}.",
+        "none": "Geen actieve kortingscode.",
+        "note": "HelloFresh accepteert één kortingscode per bestelling.",
+        "code": "Kortingscode",
+        "apply": "Toepassen",
+        "saving": "Je kortingscode wordt toegepast …",
+        "accepted": "{code} is geaccepteerd.",
+        "invalid": "HelloFresh heeft {code} niet geaccepteerd. Controleer de code en of die voor je abonnement geldt.",
+        "failed": "De kortingscode kon niet worden toegepast: {error}",
+        "replace": "Kortingscode vervangen",
+        "replace_title": "Je actieve kortingscode vervangen?",
+        "replace_body": "Je hebt al een actieve kortingscode. {code} komt ervoor in de plaats."
       },
       "health": {
         "title": "Integratiestatus",

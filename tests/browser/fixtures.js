@@ -919,6 +919,13 @@ export function buildHass(origin, { dark = false, scenario = "default", latency 
       if (w.order && w.order.total_price != null) w.order.total_price = Number((box.price + 10.99).toFixed(2));
       return { week_id, servings, product_handle: box.handle, price: box.price, currency: "USD" };
     },
+    // SAVE20 is a good code, any other isn't, and a coupon already active is kept unless replaced.
+    async apply_coupon({ coupon_code, replace }) {
+      if (coupon_code !== "SAVE20") return { accepted: false, reason: "invalid_code" };
+      if (fx.summary.next_box_coupon && !replace) return { accepted: false, reason: "active_coupon" };
+      fx.summary.next_box_coupon = fx.account.next_box_coupon = coupon_code;
+      return { accepted: true, reason: null };
+    },
     async get_delivery_options() {
       return { delivery_options: [
         { handle: "mon-8-20", delivery_name: "Monday 8AM - 8PM", price: 0 },

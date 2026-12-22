@@ -69,7 +69,7 @@ def test_the_table_holds_every_service_constant_exactly_once() -> None:
     """Each SERVICE_* constant is one row, and no row invents a name of its own."""
     declared = {value for name, value in vars(const).items() if name.startswith("SERVICE_")}
     names = [spec.name for spec in SERVICES]
-    assert len(names) == 30
+    assert len(names) == 31
     assert set(names) == declared
     duplicates = sorted(name for name, count in Counter(names).items() if count > 1)
     assert not duplicates, f"service names listed more than once: {duplicates}"
@@ -109,6 +109,7 @@ def test_services_that_answer_say_so() -> None:
     }
     assert {name for name, mode in modes.items() if mode is SupportsResponse.OPTIONAL} == {
         "set_food_profile",
+        "apply_coupon",
         "select_meals",
         "select_market_items",
         "add_favorite",

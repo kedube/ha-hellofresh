@@ -9,7 +9,8 @@
  *                      reference), plus the recurring plan controls that used to need a separate
  *                      entities card (box size, delivery day — via this integration's select
  *                      entities, behind a confirmation because they change every future box and
- *                      the bill) and a small integration-health panel (the old Diagnostics view).
+ *                      the bill), a field for a coupon code, and a small integration-health
+ *                      panel (the old Diagnostics view).
  *   Food preferences — the food profile editor (hellofresh-card-profile.js).
  *   Spending         — the classic Cost card: lifetime total, monthly chart, month roll-up and
  *                      recent boxes with vouchers.
@@ -67,6 +68,10 @@ export class AccountView {
     // control shows the option being written and neither control takes another change; it is
     // cleared when the write fails, or once the entity reports the new option (_settlePlan).
     this.planPending = null;
+    // The coupon field's text, kept across re-renders, and what HelloFresh said to the last code:
+    // {ok, message, subscriptionId}, shown under the field until the next one is sent.
+    this.couponText = "";
+    this.couponResult = null;
   }
 
   onRefresh() {
@@ -93,6 +98,12 @@ export class AccountView {
   afterRender(root) {
     const tablist = root.querySelector(".hf-subtabs");
     if (tablist) tablist.addEventListener("keydown", (ev) => this._onTabKey(ev));
+    const coupon = root.querySelector("[data-coupon-input]");
+    if (coupon) {
+      coupon.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" && !ev.isComposing) this._applyCoupon();
+      });
+    }
   }
 
   // Left / Right (and Up / Down) move to the neighbouring tab and open it, wrapping at the
@@ -189,6 +200,7 @@ export class AccountView {
             <div class="hf-kv">${kv}</div>
           </section>
           ${this._controls()}
+          ${this._couponPanel(s)}
         </div>
         <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
           ${stats ? `<section class="hf-panel"><h2 class="hf-h2" style="margin-bottom:12px">${ht("account.upcoming")}</h2><div class="hf-stats">${stats}</div></section>` : ""}
@@ -320,6 +332,79 @@ export class AccountView {
     card.broadcastDataChanged();
     card.renderView(); // settles at once when the entity already says the new option
     await card.reloadWeeks();
+  }
+
+  // ---- coupon code ---------------------------------------------------------------------------
+
+  // The subscription's active coupon, a field for a new code, and HelloFresh's answer to it.
+  _couponPanel(s) {
+    const busy = this.card.busy ? "disabled" : "";
+    const result = this.couponResult && this.couponResult.subscriptionId === this.card.currentSubscriptionId ? this.couponResult : null;
+    const active = s.next_box_coupon ? t("coupon.active", { code: s.next_box_coupon }) : t("coupon.none");
+    return `<section class="hf-panel"><h2 class="hf-h2" style="margin-bottom:4px">${ht("coupon.title")}</h2>
+        <p class="hf-small hf-muted" style="margin:0 0 10px">${esc(active)} ${ht("coupon.note")}</p>
+        <div class="hf-couponrow"><input class="hf-planinput" type="text" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false"
+            data-coupon-input data-focus-key="coupon" value="${esc(this.couponText)}" placeholder="${ht("coupon.code")}" aria-label="${ht("coupon.code")}" ${busy}>
+          <button class="hf-btn primary" data-action="apply-coupon" data-focus-key="coupon-apply" ${busy}>${ht("coupon.apply")}</button></div>
+        ${result ? `<p class="hf-small hf-couponresult ${result.ok ? "ok" : "bad"}">${esc(result.message)}</p>` : ""}</section>`;
+  }
+
+  // Send the typed code. HelloFresh keeps one coupon at a time, so when another is active it
+  // changes nothing until the replacement is confirmed (`replace`).
+  async _applyCoupon({ replace = false } = {}) {
+    const card = this.card;
+    const code = this.couponText.trim();
+    if (!code || card.busy) return;
+    const subscriptionId = card.currentSubscriptionId;
+    this.couponResult = null;
+    card.setSaving(t("coupon.saving"));
+    if (replace) card.closeSheet(); // its onClose re-renders the view
+    else card.renderView();
+    let answer = null;
+    let failed = null;
+    try {
+      answer = await card.call("apply_coupon", {
+        coupon_code: code,
+        ...(replace ? { replace } : {}),
+        ...(subscriptionId ? { subscription_id: subscriptionId } : {}),
+      });
+    } catch (err) {
+      failed = (err && err.message) || String(err);
+    }
+    card.setSaving(null);
+    if (answer && answer.reason === "active_coupon") {
+      card.renderView();
+      this._confirmCouponReplace(code);
+      return;
+    }
+    const ok = Boolean(answer && answer.accepted);
+    const message = failed ? t("coupon.failed", { error: failed }) : t(ok ? "coupon.accepted" : "coupon.invalid", { code });
+    this.couponResult = { ok, message, subscriptionId };
+    if (ok) {
+      this.couponText = "";
+      card.broadcastDataChanged();
+    }
+    card.renderView();
+    card.announce(message);
+    if (ok) await card.reloadWeeks();
+  }
+
+  _confirmCouponReplace(code) {
+    const card = this.card;
+    card.openSheet({
+      kind: "confirm",
+      narrow: true,
+      label: t("coupon.replace"),
+      render: () => `
+        ${UI.sheetHead(t("coupon.replace_title"))}
+        <div class="hf-sheetbody"><p class="hf-confirmtext" style="margin:0">${ht("coupon.replace_body", { code: strong(code) })}</p></div>
+        <div class="hf-sheetfoot"><button class="hf-btn" data-close-sheet>${ht("common.cancel")}</button>
+          <button class="hf-btn primary" data-action="confirm-coupon" ${card.busy ? "disabled" : ""}>${ht("coupon.replace")}</button></div>`,
+      onClick: (_ev, el) => {
+        if (el && el.getAttribute("data-action") === "confirm-coupon") this._applyCoupon({ replace: true });
+      },
+      onClose: () => card.renderView(),
+    });
   }
 
   // An accepted plan change is over once its entity reports the new option (the card re-renders
@@ -550,6 +635,9 @@ export class AccountView {
         this.healthOpen = !this.healthOpen;
         card.renderView();
         break;
+      case "apply-coupon":
+        this._applyCoupon();
+        break;
       case "refresh-data":
         this._refreshFromHelloFresh();
         break;
@@ -570,6 +658,12 @@ export class AccountView {
     } catch (err) {
       card.toast(t("health.refresh_failed", { error: (err && err.message) || err }), true);
     }
+  }
+
+  // Typing is only remembered: a redraw would take the caret.
+  onInput(ev) {
+    const input = ev.target && ev.target.closest ? ev.target.closest("[data-coupon-input]") : null;
+    if (input) this.couponText = input.value;
   }
 
   onChange(ev) {

@@ -820,6 +820,28 @@
         }
       }
     },
+    "apply_coupon": {
+      "name": "Appliquer un code promo",
+      "description": "Appliquer un code promo à l'abonnement. Indique si HelloFresh l'a accepté et, sinon, pourquoi. Un seul code promo peut être actif à la fois.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Identifiant de configuration",
+          "description": "L'entrée de compte HelloFresh concernée lorsque plusieurs comptes sont configurés."
+        },
+        "coupon_code": {
+          "name": "Code promo",
+          "description": "Le code à appliquer."
+        },
+        "replace": {
+          "name": "Remplacer",
+          "description": "Mettre ce code promo à la place de celui qui est déjà actif. Si désactivé, le code actif est conservé et le nouveau n'est pas appliqué."
+        },
+        "subscription_id": {
+          "name": "Identifiant d'abonnement",
+          "description": "L'abonnement à modifier lorsqu'il en existe plusieurs. Par défaut, l'abonnement principal."
+        }
+      }
+    },
     "get_account_summary": {
       "name": "Obtenir le résumé du compte",
       "description": "Renvoie en un seul appel les valeurs clés du compte et de l'abonnement (formule, crédit, nombres à venir, code promo, date de paiement, avis jour férié) — les mêmes valeurs que celles des capteurs correspondants. Lecture seule ; renvoie une réponse.",
@@ -1697,6 +1719,21 @@
           "changed": "Jour de livraison modifié.",
           "failed": "Impossible de changer le jour de livraison : {error}"
         }
+      },
+      "coupon": {
+        "title": "Code promo",
+        "active": "Code promo actif : {code}.",
+        "none": "Aucun code promo actif.",
+        "note": "HelloFresh accepte un seul code promo par commande.",
+        "code": "Code promo",
+        "apply": "Appliquer",
+        "saving": "Application de votre code promo…",
+        "accepted": "{code} a été accepté.",
+        "invalid": "HelloFresh n'a pas accepté {code}. Vérifiez le code et s'il est valable pour votre formule.",
+        "failed": "Impossible d'appliquer le code promo : {error}",
+        "replace": "Remplacer le code promo",
+        "replace_title": "Remplacer votre code promo actif ?",
+        "replace_body": "Vous avez déjà un code promo actif. {code} prendra sa place."
       },
       "health": {
         "title": "État de l'intégration",

@@ -475,6 +475,36 @@ await check("recurring plan change asks first", async () => {
   await page.close();
 });
 
+await check("a coupon code: typed, refused, then accepted with Enter", async () => {
+  const page = await open({ view: "account" });
+  const input = await page.evaluateHandle(() => window.__card.shadowRoot.querySelector("[data-coupon-input]"));
+  await input.type("NOPE");
+  await click(page, '[data-action="apply-coupon"]', 600);
+  const result = () => page.evaluate(() => {
+    const root = window.__card.shadowRoot;
+    const line = root.querySelector(".hf-couponresult");
+    return { said: line && line.textContent, ok: line && line.classList.contains("ok"), value: root.querySelector("[data-coupon-input]").value };
+  });
+  const refused = await result();
+  assert(/didn't accept NOPE/.test(refused.said) && !refused.ok && refused.value === "NOPE", JSON.stringify(refused));
+  await page.evaluate(() => {
+    const field = window.__card.shadowRoot.querySelector("[data-coupon-input]");
+    field.focus();
+    field.select();
+  });
+  await page.keyboard.type("SAVE20");
+  await page.keyboard.press("Enter");
+  await sleep(600);
+  const accepted = await result();
+  assert(/SAVE20 was accepted/.test(accepted.said) && accepted.ok && accepted.value === "", JSON.stringify(accepted));
+  // The refresh that follows names it as the active coupon.
+  const panel = await page.evaluate(() => window.__card.shadowRoot.querySelector("[data-coupon-input]").closest(".hf-panel").textContent);
+  assert(/SAVE20/.test(panel.replace(/SAVE20 was accepted\.?/, "")) && !/No active coupon/.test(panel), panel);
+  const sent = (await calls(page, "hellofresh.apply_coupon")).map((c) => c.data.coupon_code);
+  assert(sent.join() === "NOPE,SAVE20", sent.join());
+  await page.close();
+});
+
 await check("plan change cancel restores the select", async () => {
   const page = await open({ view: "account" });
   await page.evaluate(() => {

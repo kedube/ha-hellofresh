@@ -113,6 +113,8 @@ _DEBUG_PATH_REDACTIONS = (
     (re.compile(r"(/customers/)[^/]+(/balance)"), r"\1{id}\2"),
     # /gw/scm/tracking-ids/track/public-id/<uuid>
     (re.compile(r"(/public-id/)[^/?]+"), r"\1{id}"),
+    # /gw/voucher-service/distributables/<coupon code>/benefits: whoever reads it could use it
+    (re.compile(r"(/distributables/)[^/?]+"), r"\1{code}"),
 )
 
 

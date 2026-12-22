@@ -1,4 +1,4 @@
-"""Account credit and the wallet's discounts on upcoming weeks."""
+"""Account credit, the wallet's discounts on upcoming weeks, and applying a coupon code."""
 
 from __future__ import annotations
 
@@ -6,11 +6,14 @@ from collections.abc import Mapping, Sequence
 import re
 from typing import Any
 
-from .client_core import _ClientCore, _dict_at
+from .client_core import _LOGGER, _ClientCore, _dict_at, _refused_with
 from .const import api_country_code, api_locale
 from .models import (
     ACTIVE_BENEFIT_STATUSES,
     HelloFreshAccountData,
+    HelloFreshError,
+    HelloFreshInvalidRequestError,
+    HelloFreshNotImplementedError,
     HelloFreshSubscription,
     HelloFreshWeek,
     next_box_discount_for,
@@ -279,10 +282,12 @@ class WalletClientMixin(_ClientCore):
             body = {
                 "deliveries": deliveries,
                 "planId": raw_subscription.get("customerPlanId"),
-                # Null in capture 62, for a subscription without a coupon. What fills them
-                # otherwise isn't known.
-                "legacyVoucherCode": None,
-                "legacyVoucherShippedDiscountedBoxes": None,
+                # The subscription's coupon and how many boxes it has discounted so far, as the
+                # website fills them; null without a coupon (capture 62).
+                "legacyVoucherCode": raw_subscription.get("couponCode") or None,
+                "legacyVoucherShippedDiscountedBoxes": _dict_at(
+                    raw_subscription, "voucherInfo"
+                ).get("shipped_discounted_boxes"),
                 "systemCountry": api_country_code(self._country),
                 "locale": subscription.locale or api_locale(self._country),
             }
@@ -359,3 +364,73 @@ class WalletClientMixin(_ClientCore):
         # active promise (the same "next box" the price sensors describe). A card showing one
         # subscription works its own out the same way (HelloFreshAccountData.for_subscription).
         data.next_box_discount = next_box_discount_for(weeks, today)
+
+    # How HelloFresh refuses a code it doesn't know or that doesn't fit the plan. Its website
+    # takes any refusal but 409 as an invalid code; an outage, a rate limit or a rejected
+    # sign-in says nothing about the code, so those stay errors.
+    _INVALID_COUPON_STATUSES = (400, 404, 410, 422)
+
+    async def async_apply_coupon(
+        self,
+        coupon_code: str,
+        *,
+        replace: bool = False,
+        subscription_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Apply a coupon code to a subscription, as the website's "Redeem code" page does.
+
+        Two requests, read from that page's own script (December 2026; no capture has them):
+
+        1. ``POST /gw/voucher-service/distributables/{code}/benefits?dryrun=true`` checks the
+           code for the customer and plan and changes nothing. HTTP 409 means another coupon is
+           active, and the website then asks before replacing it.
+        2. ``PATCH /gw/api/subscriptions/{id}`` with ``{"subscription": {"couponCode": code}}``
+           applies it, in place of any other.
+
+        Returns ``{"accepted", "reason"}``: ``reason`` is None for an applied code,
+        ``invalid_code``, or ``active_coupon`` when one is active and ``replace`` is off. Nothing
+        has changed after either refusal.
+        """
+        code = coupon_code.strip()
+        if not code:
+            raise HelloFreshInvalidRequestError("A coupon code is required")
+        subscription = await self._async_resolve_subscription(subscription_id)
+        plan_id = subscription.raw.get("customerPlanId")
+        customer_uuid = self._customer_uuid([subscription])
+        if not plan_id or not customer_uuid:
+            raise HelloFreshNotImplementedError(
+                "The subscription does not expose the plan and customer ids a coupon needs."
+            )
+
+        params = {
+            "country": api_country_code(self._country),
+            "locale": self._locale_for_country(),
+        }
+        try:
+            await self._async_api_request(
+                "POST",
+                f"/gw/voucher-service/distributables/{_seg(code)}/benefits",
+                params={**params, "dryrun": "true"},
+                json_payload={"customer_id": customer_uuid, "plan_id": plan_id},
+            )
+        except HelloFreshError as err:
+            if _refused_with(err, 409):
+                if not replace:
+                    return {"accepted": False, "reason": "active_coupon"}
+            elif _refused_with(err, *self._INVALID_COUPON_STATUSES):
+                # The code itself stays out of the log: whoever reads it could use it.
+                _LOGGER.info("HelloFresh did not accept a coupon code: %s", err)
+                return {"accepted": False, "reason": "invalid_code"}
+            else:
+                raise
+
+        await self._async_api_request(
+            "PATCH",
+            f"/gw/api/subscriptions/{_seg(subscription.subscription_id)}",
+            params=params,
+            json_payload={"subscription": {"couponCode": code}},
+        )
+        _LOGGER.info("HelloFresh coupon code applied")
+        self._clear_price_cache()
+        await self._async_refresh_subscription_after_write(subscription)
+        return {"accepted": True, "reason": None}

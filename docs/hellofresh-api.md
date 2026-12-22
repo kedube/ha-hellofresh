@@ -13,7 +13,8 @@ The facts come from three sources:
 Facts known only from the Android app are marked **(app)**. A few come from HelloFresh's iOS app
 (version 26.43, December 2026), also read without running it, and are marked **(iOS app)**. The
 app uses the same services through its own gateway, so the website may send or receive something
-different. Paths the app calls are written here with the website's `/gw/` prefix. What nobody has
+different. Calls read from the website's own scripts (hellofresh.de, December 2026) that no recording
+has are marked **(website code)**. Paths the app calls are written here with the website's `/gw/` prefix. What nobody has
 observed yet is listed under [What isn't known](#what-isnt-known). All values in examples are made
 up.
 
@@ -253,6 +254,7 @@ one item per subscription. Fields:
 | `productType` | `{productName, specs: {meals, size}, family: {handle}}`: meals per week, number of people, and the product family (`classic-box-unified`). The app's family also has `tags` and `showMobile` (app) |
 | `preset` | The meal preference preset (`quick`); see [Meal presets](#meal-presets) |
 | `couponCode` | The active coupon, or null |
+| `voucherInfo` | The active coupon's details, or null. Has `shipped_discounted_boxes`, the boxes it has discounted so far (website code) |
 | `deliveryTime` | The delivery option handle of the regular delivery day |
 | `deliveryInterval` | Weeks between deliveries (`1`) |
 | `nextDeliveryOption.deliveryName` | The next delivery's day and window (`Mondays: 8AM - 8PM`) |
@@ -1123,7 +1125,8 @@ header `x-requested-by: deliveries`.
   with the menu published to W47).
 - Without the top-level fields, HelloFresh answers `400` with `validation failed`. Captures from
   August and September had no top-level fields and the header `x-requested-by: upselling`.
-- Both legacy voucher fields were null for a subscription without a coupon.
+- Both legacy voucher fields were null for a subscription without a coupon. Otherwise they are the
+  subscription's `couponCode` and `voucherInfo.shipped_discounted_boxes` (website code).
 
 It returns each week's units and the discounts ("promises") they come from:
 
@@ -1179,6 +1182,26 @@ Two related calls:
 - `GET /gw/customer-wallet/v1/standalone` holds vouchers not tied to a delivery. It answered
   `{"promises": [], "useLegacyExperience": false}` every time. The app calls
   `/gw/customer-wallet/v2/standalone?customerPlanID=&subscription=` (app).
+
+### Coupon codes
+
+The website's "Redeem code" page (`/account-settings/gifts-and-offers`) sends two requests, the same
+in every HelloFresh country (website code):
+
+1. `POST /gw/voucher-service/distributables/<code>/benefits?country=<CC>&locale=<locale>&dryrun=true`
+   with `{"customer_id": "<customer uuid>", "plan_id": "<customerPlanId>"}` checks the code and
+   changes nothing. 409 means another coupon is active, and the page asks before replacing it. It
+   shows any other refusal as an invalid code.
+2. `PATCH /gw/api/subscriptions/<subscription id>?country=<CC>&locale=<locale>` with
+   `{"subscription": {"couponCode": "<code>"}}` applies the code, in place of any other. The page
+   then reads the subscriptions again and shows their `couponCode` and `voucherInfo`.
+
+- The app sends one request instead: `POST /gw/benefit-distribution/v1/distributables` with
+  `{distributable: {reference: "<code>", businessDivision: {brand: "BRAND_HELLOFRESH", regionCode}}, customerId, customerPlanId, mode, syncWalletAttachment}`.
+  `mode` is `ATTACHMENT_MODE_ERROR_ON_CONFLICT` or `ATTACHMENT_MODE_REPLACE_ON_CONFLICT`. 404 is an
+  unknown code and 409 an active one (app).
+- A gift card's PIN goes to `POST /gw/payments/gift-cards/redeem` with `{pin, redemption_mode}`
+  (website code).
 
 ### Credit application
 
@@ -1418,8 +1441,7 @@ different `/gw` paths in all.
 - Whether the week menu has `meals[].isSoldOut` or `feedback.favorite`, and whether a recipe has
   `userFavorite` and `userRating`, for a signed-in customer.
 - Whether the regional menus' `isSoldOut` follows the customer's own availability.
-- What fills `legacyVoucherCode` and `legacyVoucherShippedDiscountedBoxes` in a
-  `benefit-distribution` request when they aren't null.
+- What the coupon check answers, and which status and error each kind of refused code gets.
 - Whether `changePlanDeliveryDetails` accepts a `deliveryInterval`.
 - What the `x-requested-by` and feature headers change, if anything.
 - The address object's full shape outside the address PATCH, and whether the subscription's

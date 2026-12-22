@@ -6,6 +6,17 @@ Notable changes for each tagged release. Versions correspond to git tags and to 
 version heading and publishes it as the release's Highlights.
 
 ## Unreleased
+### New
+- **Enter a coupon code from Home Assistant (#29).** The card's Account › Plan & billing has a
+  **Coupon** field that says whether HelloFresh accepted the code, and the new
+  `hellofresh.apply_coupon` service does the same for automations: it returns `accepted` and, for
+  a refused code, the `reason`. HelloFresh keeps one coupon at a time, so an active one is only
+  replaced when you confirm it in the card or set `replace: true`.
+
+### Fixed
+- **Weekly discounts with a coupon.** The weekly-discount lookup now names the subscription's
+  active coupon and how many boxes it has discounted, as HelloFresh's website does. It always
+  said there was none. Diagnostics leave the code out.
 
 ## 4.30 — 2026-12-09
 ### Sign-in and connection

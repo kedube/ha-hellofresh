@@ -1,6 +1,6 @@
 # Service reference
 
-Every action the integration exposes. All 30 are also listed in Home Assistant under
+Every action the integration exposes. All 31 are also listed in Home Assistant under
 **Developer tools → Actions**, which renders each field with inline help and is usually the
 fastest way to call one by hand — this page adds the response detail and cross-references that
 the picker cannot show.
@@ -145,6 +145,24 @@ Read or change the subscription itself.
 
 change the recurring box size (`product_handle` from `get_plan_options`). Affects all future boxes and what you are billed.
 
+### `hellofresh.apply_coupon`
+
+**Returns a response** when asked for one: `accepted` (true or false) and `reason`, which is `null` for an accepted code, `invalid_code` when HelloFresh doesn't take it, or `active_coupon` when another coupon is active. Applies `coupon_code` to the subscription, as the website's "Redeem code" page does. HelloFresh takes one coupon per order, so an active coupon is kept, and nothing changes, unless you set `replace: true`. Called without a `response_variable`, a refused code is an error instead, so it can't go unnoticed. The active coupon is on `sensor.next_box_coupon`. A gift card's PIN is not a coupon and isn't supported.
+
+```yaml
+actions:
+  - action: hellofresh.apply_coupon
+    data:
+      coupon_code: "{{ states('input_text.hellofresh_coupon') }}"
+      replace: true
+    response_variable: coupon
+  - if: "{{ not coupon.accepted }}"
+    then:
+      - action: notify.notify
+        data:
+          message: "HelloFresh didn't take the coupon: {{ coupon.reason }}"
+```
+
 ### `hellofresh.get_plans`
 
 **Returns a response.** The account's plan catalog (product handle, price, status). Read-only.
@@ -250,6 +268,7 @@ by hand:
 | `skip_week`, `unskip_week`, `reschedule_week` | **Skip** / **Change day** on any week in the HelloFresh card's [Overview](dashboard.md#overview) or [Menu](dashboard.md#menu) |
 | `get_food_profile`, `set_food_profile` | The HelloFresh card's [Account › Food preferences](dashboard.md#account) |
 | `change_plan`, `change_delivery_weekday` | The HelloFresh card's [Account › Plan settings](dashboard.md#account) |
+| `apply_coupon` | **Coupon** in the HelloFresh card's [Account › Plan & billing](dashboard.md#account) |
 | `skip_week` for the next editable week | The **Skip next selectable delivery week** switch |
 
 Write actions (meal/Market selection, skip/unskip) use the website's verified endpoints first and

@@ -1190,6 +1190,10 @@ export const CARD_STYLES = `
   .hf-controlrow:last-child { border-bottom: none; }
   .hf-controlrow .hf-controllabel { font-weight: 700; font-size: 0.92em; }
   .hf-controlrow .hf-controlhint { font-size: 0.8em; color: var(--hf-muted); margin-top: 2px; }
+  .hf-couponrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+  .hf-couponresult { margin: 10px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+  .hf-couponresult.ok { color: var(--hf-ok-fg); }
+  .hf-couponresult.bad { color: var(--hf-danger-fg); }
   .hf-disclosure { border: none; background: none; cursor: pointer; padding: 4px 0; display: inline-flex; align-items: center; gap: 6px; color: var(--hf-muted); font-weight: 700; font-size: 0.8em; letter-spacing: 0.05em; text-transform: uppercase; }
   .hf-disclosure:hover { color: var(--hf-text); }
   .hf-disclosure ha-icon { --mdc-icon-size: 18px; }

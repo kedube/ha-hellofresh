@@ -60,7 +60,7 @@ A few conventions used in the tables:
 | Recent payment date | `sensor.recent_payment_date` | Date of the most recent HelloFresh charge that has **already been billed** (the order's `createdAt`), from order history. Because HelloFresh bills a box a few days before it ships, this reflects your last actual charge even when that box's delivery is still upcoming. Charges dated in the future are ignored. `Date` device class. |
 | Next delivery payment date | `sensor.next_payment_date` | Estimated date of the next charge — the upcoming order's delivery date, falling back to the subscription's next cutoff date. `Date` device class. |
 | Next delivery order ID | `sensor.recent_order_id` | Order number for the next upcoming delivery, as shown in the HelloFresh UI (the `orderNr` field). |
-| Next delivery coupon | `sensor.next_box_coupon` | Active promo/coupon code applied to the primary subscription; shows **`None`** when no coupon is on file. |
+| Next delivery coupon | `sensor.next_box_coupon` | Active promo/coupon code applied to the primary subscription; shows **`None`** when no coupon is on file. Apply one with [`hellofresh.apply_coupon`](services.md#hellofreshapply_coupon) or in the card's [Account](dashboard.md#account). |
 
 **Account & subscription**
 
