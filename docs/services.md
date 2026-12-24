@@ -147,7 +147,7 @@ change the recurring box size (`product_handle` from `get_plan_options`). Affect
 
 ### `hellofresh.apply_coupon`
 
-**Returns a response** when asked for one: `accepted` (true or false) and `reason`, which is `null` for an accepted code, `invalid_code` when HelloFresh doesn't take it, or `active_coupon` when another coupon is active. Applies `coupon_code` to the subscription, as the website's "Redeem code" page does. HelloFresh takes one coupon per order, so an active coupon is kept, and nothing changes, unless you set `replace: true`. Called without a `response_variable`, a refused code is an error instead, so it can't go unnoticed. The active coupon is on `sensor.next_box_coupon`. A gift card's PIN is not a coupon and isn't supported.
+**Returns a response** when asked for one: `accepted` (true or false) and `reason`, which is `null` for an accepted code, `invalid_code` when HelloFresh doesn't take it (a code that is real but used up gives this too), or `active_coupon` when another coupon is active. Applies `coupon_code` to the subscription, as the website's "Redeem code" page does. HelloFresh takes one coupon per order, so an active coupon is kept, and nothing changes, unless you set `replace: true`. Called without a `response_variable`, a refused code is an error instead, so it can't go unnoticed. The active coupon is on `sensor.next_box_coupon`. A gift card's PIN is not a coupon and isn't supported.
 
 ```yaml
 actions:

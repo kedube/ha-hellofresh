@@ -1,8 +1,7 @@
 """Applying a coupon code (issue #29).
 
-No capture has these requests: they follow the script of the website's "Redeem code" page
-(December 2026), which first checks the code with a dry run and then saves it on the
-subscription. HelloFresh is faked behind the client's transport (see test_client_fixes.py), so
+No capture has this request: it follows the script of the website's "Redeem code" page
+(December 2026), which checks a code and applies it in one call. HelloFresh is faked behind the client's transport (see test_client_fixes.py), so
 the real request path runs. The codes are made up.
 """
 
@@ -22,115 +21,120 @@ from custom_components.hellofresh.models import (
     HelloFreshRateLimitedError,
 )
 from custom_components.hellofresh.services import SERVICES
-from test_client_fixes import CUSTOMER_UUID, PLAN, SUB, polled
+from test_client_fixes import CUSTOMER_UUID, PLAN, polled
 from test_service_dispatch import ISSUE_DELETE, _coordinator, _hass, _register
 
 CODE = "SAVE20"
-CHECK = f"/gw/voucher-service/distributables/{CODE}/benefits"
-APPLY = f"/gw/api/subscriptions/{SUB}"
+APPLY = "/gw/benefit-distribution/v1/distributables"
+KEEP = "ATTACHMENT_MODE_ERROR_ON_CONFLICT"
+REPLACE = "ATTACHMENT_MODE_REPLACE_ON_CONFLICT"
 
 
-async def _account(check=(200, {})):
-    """A polled account whose subscription takes a coupon, and which checks codes as given."""
+async def _account(refusal=None):
+    """A polled account whose HelloFresh takes any coupon, or refuses each one as given."""
     server, account, client, data = await polled()
     account.coupon = None
     plain = account.subscription
 
-    def save(_params, body):
-        account.coupon = body["subscription"]["couponCode"]
-        return 200, plain()
+    def attach(_params, body):
+        if refusal:
+            return refusal
+        if account.coupon and body["mode"] == KEEP:
+            return 409, {}
+        account.coupon = body["distributable"]["reference"]
+        return 200, {}
 
     account.subscription = lambda: {**plain(), "couponCode": account.coupon}
-    server.route("POST", CHECK, check)
-    server.route("PATCH", APPLY, save)
+    server.route("POST", APPLY, attach)
     return server, account, client, len(server.requests)
 
 
 # ---- the client ---------------------------------------------------------------------------------
 
 
-async def test_a_code_is_checked_then_saved_and_shown() -> None:
+async def test_a_code_is_applied_in_one_request_and_shown() -> None:
     server, account, client, start = await _account()
 
     assert await client.async_apply_coupon(f"  {CODE} ") == {"accepted": True, "reason": None}
 
-    check, save = server.writes(start)
-    assert (check["method"], check["path"]) == ("POST", CHECK)
-    assert check["params"] == {"country": "US", "locale": "en-US", "dryrun": "true"}
-    assert check["json"] == {"customer_id": CUSTOMER_UUID, "plan_id": PLAN}
-    assert (save["method"], save["path"]) == ("PATCH", APPLY)
-    assert save["params"] == {"country": "US", "locale": "en-US"}
-    assert save["json"] == {"subscription": {"couponCode": CODE}}
+    (sent,) = server.writes(start)
+    assert (sent["method"], sent["path"]) == ("POST", APPLY)
+    assert sent["params"] == {"country": "US", "locale": "en-US"}
+    assert sent["json"] == {
+        "distributable": {
+            "reference": CODE,
+            "businessDivision": {"brand": "BRAND_HELLOFRESH", "regionCode": "US"},
+        },
+        "mode": KEEP,
+        "customerId": CUSTOMER_UUID,
+        "customerPlanId": PLAN,
+    }
     # The subscription was read again: the coupon sensor and the card show it at once.
     assert client.last_account_data.subscriptions[0].coupon_code == CODE
 
 
-@pytest.mark.parametrize("status", [400, 404, 410, 422])
-async def test_a_code_hellofresh_refuses_is_never_saved(status: int) -> None:
-    server, account, client, start = await _account((status, {"error": "invalid"}))
+async def test_a_code_is_sent_in_capitals_as_the_website_does() -> None:
+    server, account, client, _start = await _account()
 
-    answer = await client.async_apply_coupon(CODE, replace=True)
+    await client.async_apply_coupon(CODE.lower())
+
+    assert account.coupon == CODE
+
+
+@pytest.mark.parametrize("status", [400, 404, 410, 422])
+@pytest.mark.parametrize("replace", [False, True])
+async def test_a_code_hellofresh_refuses_is_an_answer(status: int, replace: bool) -> None:
+    server, account, client, _start = await _account((status, {"error": "invalid"}))
+
+    answer = await client.async_apply_coupon(CODE, replace=replace)
 
     assert answer == {"accepted": False, "reason": "invalid_code"}
-    assert server.paths(start, method="PATCH") == []
 
 
 async def test_an_active_coupon_is_only_replaced_when_asked() -> None:
-    server, account, client, start = await _account((409, {}))
+    server, account, client, start = await _account()
     account.coupon = "OLD10"
 
     answer = await client.async_apply_coupon(CODE)
     assert answer == {"accepted": False, "reason": "active_coupon"}
-    assert server.paths(start, method="PATCH") == [] and account.coupon == "OLD10"
+    assert account.coupon == "OLD10"
 
     assert (await client.async_apply_coupon(CODE, replace=True))["accepted"] is True
     assert account.coupon == CODE
+    assert [sent["json"]["mode"] for sent in server.writes(start)] == [KEEP, REPLACE]
+
+
+async def test_a_conflict_while_replacing_is_an_error() -> None:
+    """Asked to replace, "set replace to true" would be no help."""
+    server, account, client, _start = await _account((409, {}))
+
+    with pytest.raises(HelloFreshError, match="HTTP 409"):
+        await client.async_apply_coupon(CODE, replace=True)
 
 
 @pytest.mark.parametrize(
     ("status", "error"),
     [(500, HelloFreshError), (403, HelloFreshError), (429, HelloFreshRateLimitedError)],
 )
-async def test_a_failed_check_says_nothing_about_the_code(status: int, error: type) -> None:
+async def test_a_failed_request_says_nothing_about_the_code(status: int, error: type) -> None:
     """An outage or a rate limit is an error, never "this code is invalid"."""
-    server, account, client, start = await _account((status, {}))
+    server, account, client, _start = await _account((status, {}))
 
     with pytest.raises(error):
         await client.async_apply_coupon(CODE)
-    assert server.paths(start, method="PATCH") == []
 
 
-async def test_a_refused_save_is_an_error_not_an_accepted_code() -> None:
-    server, account, client, _start = await _account()
-    server.route("PATCH", APPLY, (400, {}))
-
-    with pytest.raises(HelloFreshError, match="HTTP 400"):
-        await client.async_apply_coupon(CODE)
-
-
-async def test_the_code_stays_out_of_logs_and_errors(caplog) -> None:
-    """Whoever reads a shared log could use the code, and the check has it in its address."""
+async def test_the_log_says_why_a_code_was_refused_but_not_the_code(caplog) -> None:
+    """Whoever reads a shared log could use the code, and HelloFresh's answer may repeat it."""
     caplog.set_level(logging.DEBUG)
-    server, account, client, _start = await _account((404, {}))
-    await client.async_apply_coupon(CODE)
-    server.route("POST", CHECK, (500, {}))
-    with pytest.raises(HelloFreshError) as failed:
-        await client.async_apply_coupon(CODE)
-
-    assert "/distributables/{code}/benefits" in str(failed.value)
-    assert CODE not in str(failed.value)
-    ours = [r.getMessage() for r in caplog.records if r.name.startswith("custom_components")]
-    assert ours and not [message for message in ours if CODE in message]
-
-
-async def test_a_code_is_one_path_segment() -> None:
-    server, account, client, start = await _account()
-
-    await client.async_apply_coupon("A/B?C")
-
-    assert server.writes(start)[0]["path"].startswith(
-        "/gw/voucher-service/distributables/A%2FB%3FC/benefits"
+    server, account, client, _start = await _account(
+        (400, {"code": 1012, "message": f"{CODE} was used too often"})
     )
+    await client.async_apply_coupon(CODE)
+
+    ours = [r.getMessage() for r in caplog.records if r.name.startswith("custom_components")]
+    assert [message for message in ours if "{code} was used too often" in message]
+    assert not [message for message in ours if CODE in message]
 
 
 async def test_nothing_is_sent_without_a_code_or_a_plan() -> None:

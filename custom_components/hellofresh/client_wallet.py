@@ -365,9 +365,9 @@ class WalletClientMixin(_ClientCore):
         # subscription works its own out the same way (HelloFreshAccountData.for_subscription).
         data.next_box_discount = next_box_discount_for(weeks, today)
 
-    # How HelloFresh refuses a code it doesn't know or that doesn't fit the plan. Its website
-    # takes any refusal but 409 as an invalid code; an outage, a rate limit or a rejected
-    # sign-in says nothing about the code, so those stay errors.
+    _COUPON_PATH = "/gw/benefit-distribution/v1/distributables"
+    # How HelloFresh refuses a code: unknown, used up, expired or not for this plan. An outage, a
+    # rate limit or a rejected sign-in says nothing about the code, so those stay errors.
     _INVALID_COUPON_STATUSES = (400, 404, 410, 422)
 
     async def async_apply_coupon(
@@ -379,19 +379,20 @@ class WalletClientMixin(_ClientCore):
     ) -> dict[str, Any]:
         """Apply a coupon code to a subscription, as the website's "Redeem code" page does.
 
-        Two requests, read from that page's own script (December 2026; no capture has them):
+        One request, read from that page's own script (December 2026; no capture has it), checks
+        the code and applies it: ``POST /gw/benefit-distribution/v1/distributables``. Its ``mode``
+        says what to do when another coupon is active: refuse with HTTP 409, after which the
+        website asks, or replace it.
 
-        1. ``POST /gw/voucher-service/distributables/{code}/benefits?dryrun=true`` checks the
-           code for the customer and plan and changes nothing. HTTP 409 means another coupon is
-           active, and the website then asks before replacing it.
-        2. ``PATCH /gw/api/subscriptions/{id}`` with ``{"subscription": {"couponCode": code}}``
-           applies it, in place of any other.
+        The script also still has an older pair, a ``voucher-service`` dry run and a PATCH of the
+        subscription's ``couponCode``, behind a switch that is always off.
 
         Returns ``{"accepted", "reason"}``: ``reason`` is None for an applied code,
         ``invalid_code``, or ``active_coupon`` when one is active and ``replace`` is off. Nothing
         has changed after either refusal.
         """
-        code = coupon_code.strip()
+        # The website's field upper-cases what is typed.
+        code = coupon_code.strip().upper()
         if not code:
             raise HelloFreshInvalidRequestError("A coupon code is required")
         subscription = await self._async_resolve_subscription(subscription_id)
@@ -402,34 +403,38 @@ class WalletClientMixin(_ClientCore):
                 "The subscription does not expose the plan and customer ids a coupon needs."
             )
 
-        params = {
-            "country": api_country_code(self._country),
-            "locale": self._locale_for_country(),
-        }
+        country = api_country_code(self._country)
         try:
             await self._async_api_request(
                 "POST",
-                f"/gw/voucher-service/distributables/{_seg(code)}/benefits",
-                params={**params, "dryrun": "true"},
-                json_payload={"customer_id": customer_uuid, "plan_id": plan_id},
+                self._COUPON_PATH,
+                params={"country": country, "locale": self._locale_for_country()},
+                json_payload={
+                    "distributable": {
+                        "reference": code,
+                        "businessDivision": {"brand": "BRAND_HELLOFRESH", "regionCode": country},
+                    },
+                    "mode": (
+                        "ATTACHMENT_MODE_REPLACE_ON_CONFLICT"
+                        if replace
+                        else "ATTACHMENT_MODE_ERROR_ON_CONFLICT"
+                    ),
+                    "customerId": customer_uuid,
+                    "customerPlanId": plan_id,
+                },
             )
         except HelloFreshError as err:
-            if _refused_with(err, 409):
-                if not replace:
-                    return {"accepted": False, "reason": "active_coupon"}
-            elif _refused_with(err, *self._INVALID_COUPON_STATUSES):
-                # The code itself stays out of the log: whoever reads it could use it.
-                _LOGGER.info("HelloFresh did not accept a coupon code: %s", err)
+            if _refused_with(err, 409) and not replace:
+                return {"accepted": False, "reason": "active_coupon"}
+            if _refused_with(err, *self._INVALID_COUPON_STATUSES):
+                # HelloFresh's answer says why, and may name the code. The code stays out of the
+                # log: whoever reads it could use it.
+                _LOGGER.info(
+                    "HelloFresh did not accept a coupon code: %s", str(err).replace(code, "{code}")
+                )
                 return {"accepted": False, "reason": "invalid_code"}
-            else:
-                raise
+            raise
 
-        await self._async_api_request(
-            "PATCH",
-            f"/gw/api/subscriptions/{_seg(subscription.subscription_id)}",
-            params=params,
-            json_payload={"subscription": {"couponCode": code}},
-        )
         _LOGGER.info("HelloFresh coupon code applied")
         self._clear_price_cache()
         await self._async_refresh_subscription_after_write(subscription)

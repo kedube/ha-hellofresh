@@ -1185,21 +1185,34 @@ Two related calls:
 
 ### Coupon codes
 
-The website's "Redeem code" page (`/account-settings/gifts-and-offers`) sends two requests, the same
-in every HelloFresh country (website code):
+The website's "Redeem code" page (`/account-settings/gifts-and-offers`) checks and applies a code
+with one request (website code):
 
-1. `POST /gw/voucher-service/distributables/<code>/benefits?country=<CC>&locale=<locale>&dryrun=true`
-   with `{"customer_id": "<customer uuid>", "plan_id": "<customerPlanId>"}` checks the code and
-   changes nothing. 409 means another coupon is active, and the page asks before replacing it. It
-   shows any other refusal as an invalid code.
-2. `PATCH /gw/api/subscriptions/<subscription id>?country=<CC>&locale=<locale>` with
-   `{"subscription": {"couponCode": "<code>"}}` applies the code, in place of any other. The page
-   then reads the subscriptions again and shows their `couponCode` and `voucherInfo`.
+`POST /gw/benefit-distribution/v1/distributables?country=<CC>&locale=<locale>`
 
-- The app sends one request instead: `POST /gw/benefit-distribution/v1/distributables` with
-  `{distributable: {reference: "<code>", businessDivision: {brand: "BRAND_HELLOFRESH", regionCode}}, customerId, customerPlanId, mode, syncWalletAttachment}`.
-  `mode` is `ATTACHMENT_MODE_ERROR_ON_CONFLICT` or `ATTACHMENT_MODE_REPLACE_ON_CONFLICT`. 404 is an
-  unknown code and 409 an active one (app).
+```json
+{
+  "distributable": {
+    "reference": "<code>",
+    "businessDivision": {"brand": "BRAND_HELLOFRESH", "regionCode": "<CC>"}
+  },
+  "mode": "ATTACHMENT_MODE_ERROR_ON_CONFLICT",
+  "customerId": "<customer uuid>",
+  "customerPlanId": "<customerPlanId>"
+}
+```
+
+- The page upper-cases the code as it is typed.
+- With `ATTACHMENT_MODE_ERROR_ON_CONFLICT`, 409 means another coupon is active. The page then asks,
+  and sends the request again with `ATTACHMENT_MODE_REPLACE_ON_CONFLICT`.
+- The page shows every other failure, an outage included, as "The code couldn't be applied. Please
+  try again later." It doesn't read HelloFresh's reason.
+- After a success it reads the subscriptions, the wallet and the prices again.
+- The app sends the same request with a `syncWalletAttachment` field. 404 is an unknown code (app).
+- The page's script still has an older way, behind a switch that is always off:
+  `POST /gw/voucher-service/distributables/<code>/benefits?dryrun=true` with
+  `{"customer_id", "plan_id"}` to check the code, then `PATCH /gw/api/subscriptions/<subscription id>`
+  with `{"subscription": {"couponCode": "<code>"}}` to apply it.
 - A gift card's PIN goes to `POST /gw/payments/gift-cards/redeem` with `{pin, redemption_mode}`
   (website code).
 
@@ -1441,7 +1454,8 @@ different `/gw` paths in all.
 - Whether the week menu has `meals[].isSoldOut` or `feedback.favorite`, and whether a recipe has
   `userFavorite` and `userRating`, for a signed-in customer.
 - Whether the regional menus' `isSoldOut` follows the customer's own availability.
-- What the coupon check answers, and which status and error each kind of refused code gets.
+- What the coupon request answers, which status and error each kind of refused code gets, and whether
+  an applied code always becomes the subscription's `couponCode`.
 - Whether `changePlanDeliveryDetails` accepts a `deliveryInterval`.
 - What the `x-requested-by` and feature headers change, if anything.
 - The address object's full shape outside the address PATCH, and whether the subscription's
