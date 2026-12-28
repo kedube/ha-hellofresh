@@ -1126,6 +1126,10 @@ async def _change_plan(coordinator: HelloFreshDataUpdateCoordinator, call: Servi
 # Why a coupon wasn't applied, for a call that didn't ask for the response.
 _COUPON_REFUSALS = {
     "invalid_code": "HelloFresh did not accept this coupon code.",
+    "not_allowed": (
+        "HelloFresh knows this coupon code but does not allow it on your account right now. "
+        "You may have used it already or reached your coupon limit."
+    ),
     "active_coupon": (
         "Another coupon is already active. Set replace to true to put this one in its place."
     ),

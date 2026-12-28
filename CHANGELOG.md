@@ -10,7 +10,9 @@ version heading and publishes it as the release's Highlights.
 - **Enter a coupon code from Home Assistant (#29).** The card's Account › Plan & billing has a
   **Coupon** field that says whether HelloFresh accepted the code, and the new
   `hellofresh.apply_coupon` service does the same for automations: it returns `accepted` and, for
-  a refused code, the `reason`. HelloFresh keeps one coupon at a time, so an active one is only
+  a refused code, the `reason`. A code HelloFresh doesn't know (`invalid_code`) is told apart from
+  one it doesn't allow on your account right now (`not_allowed`), such as when you've reached your
+  coupon limit for the month. HelloFresh keeps one coupon at a time, so an active one is only
   replaced when you confirm it in the card or set `replace: true`.
 
 ### Fixed

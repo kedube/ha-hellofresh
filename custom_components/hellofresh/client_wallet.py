@@ -366,9 +366,13 @@ class WalletClientMixin(_ClientCore):
         data.next_box_discount = next_box_discount_for(weeks, today)
 
     _COUPON_PATH = "/gw/benefit-distribution/v1/distributables"
-    # How HelloFresh refuses a code: unknown, used up, expired or not for this plan. An outage, a
-    # rate limit or a rejected sign-in says nothing about the code, so those stay errors.
+    # How HelloFresh refuses a code. An outage, a rate limit or a rejected sign-in says nothing
+    # about the code, so those stay errors.
     _INVALID_COUPON_STATUSES = (400, 404, 410, 422)
+    # A code HelloFresh knows but won't take on this account now: HTTP 400 "attachment rule
+    # violation" with gRPC's code 9, failed precondition. Issue #29's log has it for a used code
+    # and an unused one alike, once the month's limit was reached; an unknown code is a 404.
+    _COUPON_RULE_RE = re.compile(r"(?:^|; )code=9(?:;|$)")
 
     async def async_apply_coupon(
         self,
@@ -388,8 +392,9 @@ class WalletClientMixin(_ClientCore):
         subscription's ``couponCode``, behind a switch that is always off.
 
         Returns ``{"accepted", "reason"}``: ``reason`` is None for an applied code,
-        ``invalid_code``, or ``active_coupon`` when one is active and ``replace`` is off. Nothing
-        has changed after either refusal.
+        ``invalid_code``, ``not_allowed`` for a code HelloFresh knows but its rules refuse on this
+        account now (a limit reached, for one), or ``active_coupon`` when one is active and
+        ``replace`` is off. Nothing has changed after a refusal.
         """
         # The website's field upper-cases what is typed.
         code = coupon_code.strip().upper()
@@ -432,7 +437,11 @@ class WalletClientMixin(_ClientCore):
                 _LOGGER.info(
                     "HelloFresh did not accept a coupon code: %s", str(err).replace(code, "{code}")
                 )
-                return {"accepted": False, "reason": "invalid_code"}
+                against_rules = err.detail and self._COUPON_RULE_RE.search(err.detail)
+                return {
+                    "accepted": False,
+                    "reason": "not_allowed" if against_rules else "invalid_code",
+                }
             raise
 
         _LOGGER.info("HelloFresh coupon code applied")

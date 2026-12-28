@@ -563,6 +563,7 @@ export const EN = {
   "coupon.saving": "Applying your coupon…",
   "coupon.accepted": "{code} was accepted.",
   "coupon.invalid": "HelloFresh didn't accept {code}. Check the code and whether it fits your plan.",
+  "coupon.not_allowed": "HelloFresh knows {code} but doesn't allow it on your account right now. You may have used it already or reached your coupon limit.",
   "coupon.failed": "Couldn't apply the coupon: {error}",
   "coupon.replace": "Replace coupon",
   "coupon.replace_title": "Replace your active coupon?",

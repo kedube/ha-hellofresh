@@ -1209,6 +1209,14 @@ with one request (website code):
   try again later." It doesn't read HelloFresh's reason.
 - After a success it reads the subscriptions, the wallet and the prices again.
 - The app sends the same request with a `syncWalletAttachment` field. 404 is an unknown code (app).
+- Refusals seen on a German account that had reached its coupon limit for the month:
+
+  | Answer | Body | When |
+  | --- | --- | --- |
+  | 404 | `code` 5, `message` "… voucher not found …" | A code HelloFresh doesn't know |
+  | 400 | `code` 9, `message` "attachment rule violation" | A code used before, and an unused one |
+
+  `code` is gRPC's: 5 is "not found", 9 "failed precondition". The body doesn't say which rule.
 - The page's script still has an older way, behind a switch that is always off:
   `POST /gw/voucher-service/distributables/<code>/benefits?dryrun=true` with
   `{"customer_id", "plan_id"}` to check the code, then `PATCH /gw/api/subscriptions/<subscription id>`

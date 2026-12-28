@@ -1730,6 +1730,7 @@
         "saving": "Application de votre code promo…",
         "accepted": "{code} a été accepté.",
         "invalid": "HelloFresh n'a pas accepté {code}. Vérifiez le code et s'il est valable pour votre formule.",
+        "not_allowed": "HelloFresh connaît {code}, mais ne l'autorise pas sur votre compte pour le moment. Vous l'avez peut-être déjà utilisé ou vous avez atteint votre limite de codes promo.",
         "failed": "Impossible d'appliquer le code promo : {error}",
         "replace": "Remplacer le code promo",
         "replace_title": "Remplacer votre code promo actif ?",

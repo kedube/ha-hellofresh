@@ -1730,6 +1730,7 @@
         "saving": "Anvender din rabatkode …",
         "accepted": "{code} blev godkendt.",
         "invalid": "HelloFresh godkendte ikke {code}. Tjek koden, og om den gælder for dit abonnement.",
+        "not_allowed": "HelloFresh kender {code}, men tillader ikke koden på din konto lige nu. Måske har du allerede brugt den eller nået din grænse for rabatkoder.",
         "failed": "Kunne ikke anvende rabatkoden: {error}",
         "replace": "Erstat rabatkode",
         "replace_title": "Erstat din aktive rabatkode?",

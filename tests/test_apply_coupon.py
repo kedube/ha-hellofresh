@@ -91,6 +91,33 @@ async def test_a_code_hellofresh_refuses_is_an_answer(status: int, replace: bool
     assert answer == {"accepted": False, "reason": "invalid_code"}
 
 
+@pytest.mark.parametrize(
+    ("status", "body", "reason"),
+    [
+        (400, {"code": 9, "message": "attachment rule violation"}, "not_allowed"),
+        (
+            404,
+            {
+                "code": 5,
+                "message": "rpc error: code = NotFound desc = rpc error: code = NotFound desc = "
+                "not found: voucher not found\ncan't find voucher code",
+            },
+            "invalid_code",
+        ),
+        (400, {"code": 3, "message": "code=9 is malformed"}, "invalid_code"),
+        (400, {"code": 91}, "invalid_code"),
+        (400, {}, "invalid_code"),
+    ],
+)
+async def test_a_code_over_a_limit_is_told_apart_from_an_unknown_one(
+    status: int, body: dict, reason: str
+) -> None:
+    """The first two are HelloFresh's answers in issue #29's log."""
+    server, account, client, _start = await _account((status, body))
+
+    assert await client.async_apply_coupon(CODE) == {"accepted": False, "reason": reason}
+
+
 async def test_an_active_coupon_is_only_replaced_when_asked() -> None:
     server, account, client, start = await _account()
     account.coupon = "OLD10"
@@ -177,7 +204,7 @@ async def test_an_accepted_code_answers_and_refreshes() -> None:
     assert coordinator.calls == ["entry1"]
 
 
-@pytest.mark.parametrize("reason", ["invalid_code", "active_coupon"])
+@pytest.mark.parametrize("reason", ["invalid_code", "not_allowed", "active_coupon"])
 async def test_a_refused_code_is_an_answer_or_an_error_never_silence(reason: str) -> None:
     refused = {"accepted": False, "reason": reason}
 

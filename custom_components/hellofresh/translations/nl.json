@@ -1730,6 +1730,7 @@
         "saving": "Je kortingscode wordt toegepast …",
         "accepted": "{code} is geaccepteerd.",
         "invalid": "HelloFresh heeft {code} niet geaccepteerd. Controleer de code en of die voor je abonnement geldt.",
+        "not_allowed": "HelloFresh kent {code}, maar staat de code nu niet toe op je account. Misschien heb je hem al gebruikt of je limiet voor kortingscodes bereikt.",
         "failed": "De kortingscode kon niet worden toegepast: {error}",
         "replace": "Kortingscode vervangen",
         "replace_title": "Je actieve kortingscode vervangen?",

@@ -840,6 +840,9 @@ def test_a_coupon_code_says_whether_hellofresh_took_it() -> None:
       answers.push({ accepted: false, reason: "invalid_code" });
       await press();
       const refused = [panel(), field()];
+      answers.push({ accepted: false, reason: "not_allowed" });
+      await press();
+      const limited = panel();
       answers.push(new Error("HelloFresh is down"));
       await press();
       const failed = [panel(), field()];
@@ -849,12 +852,13 @@ def test_a_coupon_code_says_whether_hellofresh_took_it() -> None:
       const taken = [panel(), field()];
       const reloads = (card.reloads || []).length;
       card.currentSubscriptionId = "sub-1";                 // the answer was about the other box
-      return { empty, sentEmpty, refused, failed, taken, reloads, other: panel(), calls: card.calls, busy: card.busy, said: card.savingSeen };
+      return { empty, sentEmpty, refused, limited, failed, taken, reloads, other: panel(), calls: card.calls, busy: card.busy, said: card.savingSeen };
     """
     )
     assert "No active coupon." in got["empty"] and got["sentEmpty"] == 0
     assert "HelloFresh didn't accept BAD<1>." in got["refused"][0]
     assert got["refused"][1] == " BAD&lt;1&gt; "  # kept, to correct a typo
+    assert "HelloFresh knows BAD<1> but doesn't allow it on your account" in got["limited"]
     assert "Couldn't apply the coupon: HelloFresh is down" in got["failed"][0]
     assert "SAVE20 was accepted." in got["taken"][0] and got["taken"][1] == ""
     assert got["reloads"] == 1

@@ -1730,6 +1730,7 @@
         "saving": "Använder din rabattkod …",
         "accepted": "{code} godkändes.",
         "invalid": "HelloFresh godkände inte {code}. Kontrollera koden och att den gäller för ditt abonnemang.",
+        "not_allowed": "HelloFresh känner till {code} men tillåter inte koden på ditt konto just nu. Du kan redan ha använt den eller nått din gräns för rabattkoder.",
         "failed": "Det gick inte att använda rabattkoden: {error}",
         "replace": "Ersätt rabattkod",
         "replace_title": "Ersätta din aktiva rabattkod?",

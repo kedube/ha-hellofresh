@@ -378,7 +378,8 @@ export class AccountView {
       return;
     }
     const ok = Boolean(answer && answer.accepted);
-    const message = failed ? t("coupon.failed", { error: failed }) : t(ok ? "coupon.accepted" : "coupon.invalid", { code });
+    const refusal = answer && answer.reason === "not_allowed" ? "coupon.not_allowed" : "coupon.invalid";
+    const message = failed ? t("coupon.failed", { error: failed }) : t(ok ? "coupon.accepted" : refusal, { code });
     this.couponResult = { ok, message, subscriptionId };
     if (ok) {
       this.couponText = "";

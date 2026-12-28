@@ -1730,6 +1730,7 @@
         "saving": "Dein Gutschein wird angewendet …",
         "accepted": "{code} wurde akzeptiert.",
         "invalid": "HelloFresh hat {code} nicht akzeptiert. Prüfe den Code und ob er für deinen Plan gilt.",
+        "not_allowed": "HelloFresh kennt {code}, lässt den Code für dein Konto aber gerade nicht zu. Vielleicht hast du ihn schon verwendet oder dein Limit für Gutscheine erreicht.",
         "failed": "Der Gutschein konnte nicht angewendet werden: {error}",
         "replace": "Gutschein ersetzen",
         "replace_title": "Aktiven Gutschein ersetzen?",
