@@ -370,8 +370,9 @@ class WalletClientMixin(_ClientCore):
     # about the code, so those stay errors.
     _INVALID_COUPON_STATUSES = (400, 404, 410, 422)
     # A code HelloFresh knows but won't take on this account now: HTTP 400 "attachment rule
-    # violation" with gRPC's code 9, failed precondition. Issue #29's log has it for a used code
-    # and an unused one alike, once the month's limit was reached; an unknown code is a 404.
+    # violation" with gRPC's code 9, failed precondition. Issue #29's log has it for the active
+    # coupon's own code and for a new one, on an account over its monthly limit. It doesn't say
+    # which rule, so the active coupon may be the cause too. An unknown code is a 404.
     _COUPON_RULE_RE = re.compile(r"(?:^|; )code=9(?:;|$)")
 
     async def async_apply_coupon(
