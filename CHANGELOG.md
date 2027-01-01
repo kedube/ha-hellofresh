@@ -6,6 +6,8 @@ Notable changes for each tagged release. Versions correspond to git tags and to 
 version heading and publishes it as the release's Highlights.
 
 ## Unreleased
+
+## 4.31 — 2027-01-01
 ### New
 - **Enter a coupon code from Home Assistant (#29).** The card's Account › Plan & billing has a
   **Coupon** field that says whether HelloFresh accepted the code, and the new
