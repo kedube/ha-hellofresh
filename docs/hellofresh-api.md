@@ -1208,6 +1208,8 @@ with one request (website code):
 - The page shows every other failure, an outage included, as "The code couldn't be applied. Please
   try again later." It doesn't read HelloFresh's reason.
 - After a success it reads the subscriptions, the wallet and the prices again.
+- A new code was accepted on a German account (January 2027). The subscription then had an active
+  coupon, and the website showed the new code.
 - The app sends the same request with a `syncWalletAttachment` field. 404 is an unknown code (app).
 - Refusals seen on a German account with an active coupon, whose owner had reached the month's
   coupon limit:
@@ -1218,7 +1220,8 @@ with one request (website code):
   | 400 | `code` 9, `message` "attachment rule violation" | The active coupon's own code, and a new one |
 
   `code` is gRPC's: 5 is "not found", 9 "failed precondition". The body doesn't say which rule,
-  so the limit and the active coupon are both possible causes.
+  so the limit and the active coupon are both possible causes. The account's next new code was
+  accepted on the first day of the new month, which points to the limit.
 - The page's script still has an older way, behind a switch that is always off:
   `POST /gw/voucher-service/distributables/<code>/benefits?dryrun=true` with
   `{"customer_id", "plan_id"}` to check the code, then `PATCH /gw/api/subscriptions/<subscription id>`
@@ -1464,8 +1467,8 @@ different `/gw` paths in all.
 - Whether the week menu has `meals[].isSoldOut` or `feedback.favorite`, and whether a recipe has
   `userFavorite` and `userRating`, for a signed-in customer.
 - Whether the regional menus' `isSoldOut` follows the customer's own availability.
-- What the coupon request answers, which status and error each kind of refused code gets, and whether
-  an applied code always becomes the subscription's `couponCode`.
+- What the coupon request's answer holds for an accepted code, whether an active coupon really gives
+  409, and which status and error an expired code, or one for another plan, gets.
 - Whether `changePlanDeliveryDetails` accepts a `deliveryInterval`.
 - What the `x-requested-by` and feature headers change, if anything.
 - The address object's full shape outside the address PATCH, and whether the subscription's

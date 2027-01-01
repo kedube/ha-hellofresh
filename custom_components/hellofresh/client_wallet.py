@@ -384,10 +384,11 @@ class WalletClientMixin(_ClientCore):
     ) -> dict[str, Any]:
         """Apply a coupon code to a subscription, as the website's "Redeem code" page does.
 
-        One request, read from that page's own script (December 2026; no capture has it), checks
-        the code and applies it: ``POST /gw/benefit-distribution/v1/distributables``. Its ``mode``
-        says what to do when another coupon is active: refuse with HTTP 409, after which the
-        website asks, or replace it.
+        One request, read from that page's own script (December 2026; no capture has it, but a
+        tester's code was accepted with it, see issue #29), checks the code and applies it:
+        ``POST /gw/benefit-distribution/v1/distributables``. Its ``mode`` says what to do when
+        another coupon is active: refuse with HTTP 409, after which the website asks, or replace
+        it.
 
         The script also still has an older pair, a ``voucher-service`` dry run and a PATCH of the
         subscription's ``couponCode``, behind a switch that is always off.
